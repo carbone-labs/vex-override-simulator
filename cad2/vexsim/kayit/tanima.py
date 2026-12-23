@@ -130,3 +130,63 @@ def kutular(cad, R, o, govde, en_cok=80):
         if len(out) >= en_cok:
             break
     return out, alt
+
+
+def yapistir(cad, rol):
+    """Rolü verilmemiş küçük parçalar (vida, somun, ara parça) en yakın büyük parçanın rolünü alır. rol: {parça: rol} -> tam sözlük."""
+    out = {k: rol.get(k, "govde") for k in range(cad.n)}
+    if not any(r not in ("govde", "teker", "cikan") for r in rol.values()):
+        return out
+    b = np.array([np.sort(cad.olcu[i][1] - cad.olcu[i][0]) for i in cad.bicim])
+    kucuk = (b[:, 2] < 70) & (b[:, 1] < 16)
+    M = np.array([cad.merkez(k) for k in range(cad.n)])
+    buyuk = [k for k in range(cad.n) if not kucuk[k] and out[k] not in ("teker", "cikan")]
+    en, sec = np.full(cad.n, 8.0), np.full(cad.n, -1)               # en çok 8 mm uzaktaki komşu
+    for k in buyuk:
+        lo, hi = cad.olcu[cad.bicim[k]]
+        yerel = (M - cad.T[k][:3, 3]) @ cad.T[k][:3, :3]
+        u = np.linalg.norm(np.maximum(0, np.maximum(lo - yerel, yerel - hi)), axis=1)
+        d = u < en - 1e-6
+        en[d], sec[d] = u[d], k
+    for k in np.nonzero(kucuk & (sec >= 0))[0]:
+        if int(k) not in rol:
+            out[int(k)] = out[int(sec[k])]
+    return out
+
+
+def mil_ekseni(cad, k, R):
+    """Seçilen parçanın (mil, dişli, vida) dönme ekseni, robot çerçevesinde; + yön en büyük bileşene göre."""
+    lo, hi = cad.olcu[cad.bicim[k]]
+    s = hi - lo
+    d = cad.disk(k)
+    if d is not None:
+        e = d[1]
+    else:
+        e = cad.T[k][:3, int(np.argmax(s))]                          # uzun parça: boyu boyunca
+    e = R @ e
+    e = e / np.linalg.norm(e)
+    return e if e[np.argmax(np.abs(e))] > 0 else -e
+
+
+def kol_oner(cad, R, o, a, b, haric=()):
+    """a ve b milleri (robot çerçevesi, m) arasında uzanan kolları bul: doğrultusu aynı, boyu yeterli, orta noktası yakın."""
+    L = (np.asarray(b) - np.asarray(a))[1:]
+    boy = np.linalg.norm(L)
+    if boy < .03:
+        return []
+    out = []
+    for k in range(cad.n):
+        if k in haric:
+            continue
+        lo, hi = cad.olcu[cad.bicim[k]]
+        s = (hi - lo) * 1e-3
+        e = int(np.argmax(s))
+        if s[e] < max(.8 * boy, .06) or s[e] > 2.2 * boy or s[e] < 2.5 * np.sort(s)[1]:
+            continue
+        y = R @ cad.T[k][:3, e]
+        if abs(y[0]) > .2 or abs(y[1] * L[1] - y[2] * L[0]) / boy > .12:         # yana değil, kolla aynı doğrultuda
+            continue
+        m = (R @ cad.merkez(k) * 1e-3 - o)[1:] - (np.asarray(a)[1:] + L / 2)
+        if abs(m @ L) / boy < .35 * boy and abs(m[0] * L[1] - m[1] * L[0]) / boy < .1:
+            out.append(k)
+    return out

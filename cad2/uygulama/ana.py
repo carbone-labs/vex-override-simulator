@@ -24,6 +24,7 @@ from uygulama.editor import CodeEditor                                          
 from uygulama.saha import SahaView                                                   # noqa: E402
 from uygulama import isci, tema                                                      # noqa: E402
 from vexsim.proje import ROBOTLAR, Proje, yerlesim_kontrol                           # noqa: E402
+from vexsim.game import AWP_ESIK, tutucu                                             # noqa: E402
 from vexsim.robots import kayitli                                                    # noqa: E402
 from vexsim.vexcode.interp import CppError, derle                                           # noqa: E402
 
@@ -123,6 +124,10 @@ class YeniProjeDialog(QDialog):
         self.dil = QComboBox()
         self.dil.addItems(["VEXcode C++", "VEXcode Python"])
         f.addRow("Dil", self.dil)
+        self.awp = QComboBox()
+        self.awp.addItem("6 yarım, 2 goal (normal etkinlik)", "6/2")
+        self.awp.addItem("7 yarım, 3 goal (Dünya Şampiyonası'na doğrudan eleme)", "7/3")
+        f.addRow("AWP eşiği", self.awp)
         self.satirlar, self.robotlar = [], robot_listesi()
         for i, (varsay, taraf) in enumerate((("assembly2", "sağ"), ("axon", "sol"))):
             rb, tb, pb = QComboBox(), QComboBox(), QCheckBox("ön yükleme pin'i")
@@ -146,10 +151,11 @@ class YeniProjeDialog(QDialog):
         f.addRow(bb)
 
     def _pin(self, rb, pb):
-        axon = rb.currentIndex() == self.robotlar.index("axon")
+        r = self.robotlar[rb.currentIndex()] if rb.currentIndex() < len(self.robotlar) else None
+        axon = r is not None and tutucu(r) is not None        # kıskacı olan her robot
         pb.setEnabled(axon)
-        pb.setChecked(axon)
-        pb.setToolTip("" if axon else "Ön yükleme burada yalnız AXON için açılır")
+        pb.setChecked(r == "axon")
+        pb.setToolTip("" if axon else "Bu robotun kıskacı yok")
 
     def veri(self):
         # kılavuza uygun (SG1) varsayılan başlangıçlar: sağ = alt duvar, sol = sol duvar (örnek senaryolardaki yerler)
@@ -165,7 +171,7 @@ class YeniProjeDialog(QDialog):
             x, y, a = varsayilan.get((r, tb.currentText())) or kayitli.baslangic(r, tb.currentText())
             robotlar.append(dict(robot=r, taraf=tb.currentText(), baslangic=dict(x=x, y=y, yon_derece=a),
                                  on_yukleme=pb.isChecked(), kod=f"{r}{'' if sayac[r] == 1 else sayac[r]}_main.{uz}", dil=uz, gorev=""))
-        return dict(ad=self.ad.text().strip() or "Yeni otonom", surum=1, oyun="override", sure_s=15, robotlar=robotlar)
+        return dict(ad=self.ad.text().strip() or "Yeni otonom", surum=1, oyun="override", sure_s=15, awp=self.awp.currentData(), robotlar=robotlar)
 
 
 def sablon(robot, taraf):
@@ -179,7 +185,9 @@ def sablon(robot, taraf):
         pin = "  PinKiskac.set(false);              // on yukleme pin'i kiskacta\n" if robot == "axon" else "  Kiskac.set(false);\n"
         imu = True
     else:
-        cfg, pin, imu = kayitli.cpp_ayar(robot), "", bool(kayitli.oku(robot)["surus"]["imu_port"])
+        c = kayitli.oku(robot).get("kiskac")
+        pin = f"  Kiskac.set({'false' if c['acik_true'] else 'true'});                 // kiskac kapali\n" if c and c["tur"] == "pnomatik" else ""
+        cfg, imu = kayitli.cpp_ayar(robot), bool(kayitli.oku(robot)["surus"]["imu_port"])
     kal = """  Imu.calibrate();
   while (Imu.isCalibrating()) {
     wait(50, msec);
@@ -234,7 +242,9 @@ def sablon_py(robot, taraf):
         pin = "pin_kiskac.set(False)             # on yukleme pin'i kiskacta" if robot == "axon" else "kiskac.set(False)"
         imu = True
     else:
-        cfg, pin, imu = kayitli.py_ayar(robot), "", bool(kayitli.oku(robot)["surus"]["imu_port"])
+        c = kayitli.oku(robot).get("kiskac")
+        pin = f"kiskac.set({not c['acik_true']})             # kiskac kapali" if c and c["tur"] == "pnomatik" else ""
+        cfg, imu = kayitli.py_ayar(robot), bool(kayitli.oku(robot)["surus"]["imu_port"])
     kal = "imu.calibrate()\nwhile imu.is_calibrating():\n    wait(50, MSEC)\n" if imu else ""
     return f"""# {ROBOT_AD[robot]} - otonom ({taraf} taraf), VEXcode Python
 from vex import *
@@ -356,6 +366,13 @@ class Ana(QMainWindow):
             a.setShortcut(QKeySequence(kis))
             a.triggered.connect(fn)
             menu.addAction(a)
+        esik, self.a_awp = menu.addMenu("AWP eşiği"), {}
+        for a_, t in (("6/2", "6 yarım, 2 goal (normal etkinlik)"), ("7/3", "7 yarım, 3 goal (Dünya Şampiyonası'na doğrudan eleme)")):
+            a = QAction(t, self)
+            a.setCheckable(True)
+            a.triggered.connect(lambda _, a_=a_: self.awp_ayarla(a_))
+            esik.addAction(a)
+            self.a_awp[a_] = a
         robot = self.menuBar().addMenu("&Robot")
         a = QAction("Robot ekle (CAD'den)...", self)
         a.setShortcut(QKeySequence("Ctrl+Shift+N"))
@@ -467,6 +484,8 @@ class Ana(QMainWindow):
         robot_ayni = eski is not None and [(r["robot"], bool(r.get("on_yukleme"))) for r in eski.robotlar] == \
             [(r["robot"], bool(r.get("on_yukleme"))) for r in pr.robotlar] and eski.sure == pr.sure and not getattr(self, "model_eski", False)
         self.model_eski = False
+        for a_, eylem in self.a_awp.items():
+            eylem.setChecked(a_ == pr.awp)
         if not robot_ayni:
             self.sb.showMessage("Saha ve robotlar kuruluyor...")
             QApplication.processEvents()
@@ -482,6 +501,7 @@ class Ana(QMainWindow):
             self.kod_alani.addWidget(p)
             self.paneller.append(p)
         self.ayar.setValue("son_proje", klasor)
+        self.mac.cfg.awp_halves, self.mac.cfg.awp_goals = AWP_ESIK[pr.awp]
         self._baslik()
         self.bastan()
         self.sb.showMessage(f"Açıldı: {klasor}", 5000)
@@ -562,6 +582,18 @@ class Ana(QMainWindow):
                 f.write(sablon_py(r["robot"], r["taraf"]) if r["kod"].endswith(".py") else sablon(r["robot"], r["taraf"]))
         self.proje_ac(d)
 
+    def awp_ayarla(self, esik):
+        """Projenin AWP eşiği (SC8). Kaydedilince proje.json'a yazılır."""
+        for a_, eylem in self.a_awp.items():
+            eylem.setChecked(a_ == esik)
+        if esik == self.pr.awp:
+            return
+        self.pr.veri["awp"] = esik
+        self._json_degisti = True
+        self.mac.cfg.awp_halves, self.mac.cfg.awp_goals = AWP_ESIK[esik]
+        self._baslik()
+        self.bastan()
+
     def robot_ekle(self):
         """Robot kaydı penceresi; kaydedilince robot tek başına bir deneme projesinde açılır."""
         from uygulama.robot_kayit import RobotKayitDialog
@@ -583,7 +615,7 @@ class Ana(QMainWindow):
             os.makedirs(d, exist_ok=True)
             x, y, a = kayitli.baslangic(r, "sağ")
             veri = dict(ad=f"{ROBOT_AD[r]} sürüş denemesi", surum=1, oyun="override", sure_s=15,
-                        robotlar=[dict(robot=r, taraf="sağ", baslangic=dict(x=x, y=y, yon_derece=a), on_yukleme=False, kod=f"{r}_main.cpp",
+                        robotlar=[dict(robot=r, taraf="sağ", baslangic=dict(x=x, y=y, yon_derece=a), on_yukleme=tutucu(r) is not None, kod=f"{r}_main.cpp",
                                        dil="cpp", gorev="sürüş denemesi")])
             with open(os.path.join(d, f"{r}_main.cpp"), "w", encoding="utf8", newline="\n") as f:
                 f.write(sablon(r, "sağ"))
@@ -770,7 +802,7 @@ class Ana(QMainWindow):
         m, k = self.mac, self.kos
         h, g = m.awp_counts()
         tg = "  ".join(f"{n}: {'KIRMIZI' if m.toggles[n] == 1 else 'nötr'}" for n in ("left", "bottom"))
-        s = f"t = {m.t:5.2f} / {m.seconds:.0f} s    toggle  {tg}    yarım {h}/6, goal {g}/2    puan {m.points()}"
+        s = f"t = {m.t:5.2f} / {m.seconds:.0f} s    toggle  {tg}    yarım {h}/{m.cfg.awp_halves}, goal {g}/{m.cfg.awp_goals}    puan {m.points()}"
         if m.result:
             s += "    " + ("AWP KAZANILDI" if m.result["awp"] else "AWP YOK: " + "; ".join(m.result["neden"]))
             self.skor.setStyleSheet(f"color:{tema.IYI if m.result['awp'] else tema.HATA}")

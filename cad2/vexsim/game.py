@@ -57,16 +57,29 @@ GOALBIT = 1 << 14              # goal silindirlerinin çarpışma biti (A2 bu bi
 ROBOTBITS = sum(8 << k for k in range(6))
 
 
+def tutucu(ad):
+    """Robotun kıskaç noktası: yerleşik (HOLDERS) ya da kayıtlı robotun tanımı; kıskacı yoksa None."""
+    if ad in HOLDERS:
+        return HOLDERS[ad]
+    from .robots import kayitli
+    return kayitli.tutucu(ad) if ad in kayitli.liste() else None
+
+
+AWP_ESIK = {"6/2": (6, 2), "7/3": (7, 3)}          # SC8: normal etkinlik / Dünya Şampiyonası'na doğrudan eleme
+
+
 class Match:
-    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002):
+    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002, awp="6/2"):
         self.cfg = c = Config3D()
+        c.awp_halves, c.awp_goals = AWP_ESIK[awp]
+        tut = {rn: tutucu(rn) for rn in set(robots)}
         self.seconds = seconds
         preload = list(preload or [False] * len(robots))
         bodies, self.pre = [], {}
         for i, (name, p) in enumerate(zip(robots, preload)):
             if not p:
                 continue
-            if name not in HOLDERS:
+            if not tut[name]:
                 raise ValueError(f"{name}: ön yükleme pin'i için kıskaç noktası tanımlı değil")
             n = f"pre{i}"
             it = dict(halves=["Y", "R"], axis=[0, 0, 1])
@@ -78,7 +91,7 @@ class Match:
 
         def hook(spec, prefix):
             for i, rn in enumerate(robots):
-                H = HOLDERS.get(rn)
+                H = tut[rn]
                 if H is None:
                     continue
                 for it in self.items:
@@ -118,15 +131,17 @@ class Match:
             it.update(body=b, geoms=gs, otur=m.equality("otur_" + it["name"]).id,
                       q=m.jnt_qposadr[m.body_jntadr[b]], v=m.jnt_dofadr[m.body_jntadr[b]],
                       welds={i: m.equality(f"w{i}_{it['name']}").id for i, rn in enumerate(robots)
-                             if rn in HOLDERS and (it["owner"] is None or it["owner"] == i)})
+                             if tut[rn] and (it["owner"] is None or it["owner"] == i)})
         self.hold, self.claw = {}, {}
         for i, rn in enumerate(robots):
-            H = HOLDERS.get(rn)
+            H = tut[rn]
             if H is None:
                 continue
             hg = m.geom(f"r{i}_{H['held_geom']}").id if H["held_geom"] else None
             self.hold[i] = dict(body=m.body(f"r{i}_{H['body']}").id, pos=np.array(H["pos"]), quat=np.array(H["quat"], float),
-                                pitch=H["pitch"], held_geom=hg,
+                                pitch=H["pitch"], held_geom=hg, tol=H.get("tol") or c.seat_tol, dik=H.get("dik", False),
+                                motorlu=H.get("motorlu", False),
+                                muaf={m.body(f"r{i}_{b}").id for b in H.get("muaf", (H["body"],))},
                                 held_bits=(int(m.geom_contype[hg]), int(m.geom_conaffinity[hg])) if hg is not None else None)
             self.claw[i] = dict(open=False, open_t=None, close_t=None, held=None)
         # robot başına çarpışan geom'lar (teker küreleri hariç) ve kutu olanlar
@@ -148,7 +163,7 @@ class Match:
             gl["geoms"] = [g for g in self.goal_geoms if np.hypot(*(gl["pos"] - m.geom_pos[g][:2])) < .01]
         for i, gs in enumerate(self.rgeoms):
             for g in gs:
-                kafa = i in self.hold and (i in self.a2 or m.geom_bodyid[g] == self.hold[i]["body"])
+                kafa = i in self.hold and (i in self.a2 or m.geom_bodyid[g] in self.hold[i]["muaf"])
                 m.geom_conaffinity[g] |= GRIPB[i] if kafa else BODYB[i]
         self.body_robot = np.full(m.nbody, -1)
         for b in range(m.nbody):
@@ -209,7 +224,7 @@ class Match:
             if it["state"] == "held":
                 i = it["holder"]
                 it["muaf"] = {i}
-                if it["kind"] == "pin":                 # pin'in çarpışmasını AXON'da heldpin silindiri üstlenir; A2'de gövdenin içinde
+                if it["kind"] == "pin" and (i in self.a2 or self.hold[i]["held_geom"] is not None):     # pin'in çarpışmasını AXON'da heldpin silindiri üstlenir; A2'de gövdenin içinde
                     c, f = 0, 0
                 else:
                     c, f = STACKBIT | (hep & ~(BODYB[i] | GRIPB[i])), 2 | 4 | GOALBIT | STACKBIT
@@ -330,6 +345,21 @@ class Match:
         pitch = float(d.qpos[r.mech["pitch"]["q"]]) if self.hold[i]["pitch"] else None
         return speed, pitch
 
+    def _egim(self, i):
+        """Kıskaç gövdesinin dikeyden sapması (derece); tek kolda kol kalkınca büyür."""
+        return math.degrees(math.acos(min(1.0, float(self.data.xmat[self.hold[i]["body"]][8]))))
+
+    def _motorlu_kiskac(self):
+        """Motorlu kıskaçta piston komutu yok: açılış yolunun yarısı geçilince açılmış, altına inince kapanmış sayılır."""
+        for i, H in self.hold.items():
+            if H["motorlu"]:
+                k = self.robots[i].mech["kiskac"]
+                lo, hi = k["range"]
+                x = (float(self.data.qpos[k["q"]]) - lo) / (hi - lo)
+                acik = self.claw[i]["open"]
+                if (x > .5) != acik and abs(x - .5) > .05:
+                    self.claw_command(i, x > .5)
+
     def _try_grab(self, i):
         """Kıskaç kapandı: kabul aralığındaki yığın/pin kavranır (SG6: elde başka parça yokken)."""
         hp = self.grip_point(i)
@@ -348,14 +378,16 @@ class Match:
             return
         it, dh, dz = best
         why = []
-        if dh > self.cfg.seat_tol:
-            why.append(f"pin eksenine uzaklık {dh * 1000:.1f} mm, sınır {self.cfg.seat_tol * 1000:.0f} mm")
+        if dh > self.hold[i]["tol"]:
+            why.append(f"pin eksenine uzaklık {dh * 1000:.1f} mm, sınır {self.hold[i]["tol"] * 1000:.0f} mm")
         if not -PIN_BOT < dz < PIN_TOP - .003:
             why.append(f"kıskaç pin boyunun dışında (pin merkezine göre {dz * 1000:+.0f} mm)")
         if speed > self.cfg.seat_speed:
             why.append(f"hız {speed * 1000:.0f} mm/s > {self.cfg.seat_speed * 1000:.0f}")
         if pitch is not None and pitch < 1.535:
             why.append(f"kafa dik değil ({math.degrees(pitch):.0f}°)")
+        if self.hold[i]["dik"] and (e := self._egim(i)) > 5:
+            why.append(f"kıskaç dik değil ({e:.0f}° eğik)")
         if why:
             self.log(f"r{i}: kıskaç kapandı, {it['name']} KAVRANAMADI ({'; '.join(why)})")
             return
@@ -370,12 +402,14 @@ class Match:
         err = float(np.hypot(*(g["pos"] - pc[:2])))
         speed, pitch = self._robot_state(i)
         why = []
-        if err > self.cfg.seat_tol:
-            why.append(f"goal eksenine uzaklık {err * 1000:.1f} mm, sınır {self.cfg.seat_tol * 1000:.0f} mm")
+        if err > self.hold[i]["tol"]:
+            why.append(f"goal eksenine uzaklık {err * 1000:.1f} mm, sınır {self.hold[i]["tol"] * 1000:.0f} mm")
         if speed > self.cfg.seat_speed:
             why.append(f"hız {speed * 1000:.0f} mm/s > {self.cfg.seat_speed * 1000:.0f}")
         if pitch is not None and pitch < 1.535:
             why.append(f"kafa dik değil ({math.degrees(pitch):.0f}°)")
+        if self.hold[i]["dik"] and (e := math.degrees(math.acos(min(1.0, float(self.item_center(it)[1][2]))))) > 5:
+            why.append(f"parça dik değil ({e:.0f}° eğik)")
         if it["kind"] == "pin":
             if self.stack[g["name"]]:
                 why.append(f"{g['name']} dolu")
@@ -619,6 +653,7 @@ class Match:
                     self.model.eq_data[p["otur"], 3:6] = target
                     d.eq_active[p["otur"]] = 1
         self.t = a.t
+        self._motorlu_kiskac()
         rt = self.cfg.release_time - 1e-9
         for i, c in self.claw.items():
             if c["open_t"] is not None and self.t - c["open_t"] >= rt:

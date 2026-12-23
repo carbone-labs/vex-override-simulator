@@ -27,7 +27,7 @@ def deneme(klasor, veri, kaynaklar, tohumlar):
     Dönen: [(tohum, başlangıçlar, sonuç)]"""
     from vexsim.robots.kayitli import surum
     pr = _proje(klasor, veri)
-    anahtar = (tuple((r["robot"], surum(r["robot"])) for r in pr.robotlar), tuple(bool(r.get("on_yukleme")) for r in pr.robotlar), pr.sure)
+    anahtar = (tuple((r["robot"], surum(r["robot"])) for r in pr.robotlar), tuple(bool(r.get("on_yukleme")) for r in pr.robotlar), pr.sure, pr.awp)
     mac = _cache.get(anahtar)
     if mac is None:
         _cache.clear()
@@ -137,7 +137,7 @@ def video(klasor, veri, kaynaklar, yol, starts=None, fps=30):
 def durum_yazisi(mac):
     h, g = mac.awp_counts()
     tg = " ".join(f"{n}:{'KIRMIZI' if mac.toggles[n] == 1 else 'nötr'}" for n in ("left", "bottom"))
-    s = f"t = {mac.t:5.2f} / {mac.seconds:.0f} s  |  toggle {tg}  |  yarım {h}/6, goal {g}/2  |  puan {mac.points()}"
+    s = f"t = {mac.t:5.2f} / {mac.seconds:.0f} s  |  toggle {tg}  |  yarım {h}/{mac.cfg.awp_halves}, goal {g}/{mac.cfg.awp_goals}  |  puan {mac.points()}"
     if mac.result:
         s += "  |  " + ("AWP KAZANILDI" if mac.result["awp"] else "AWP YOK: " + "; ".join(mac.result["neden"]))
     return s

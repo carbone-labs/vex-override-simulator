@@ -1,7 +1,7 @@
 """Proje: bir klasör = proje.json + robotların kod dosyaları.
 
 proje.json:
-  ad, surum, oyun, sure_s,
+  ad, surum, oyun, sure_s, awp ("6/2" ya da "7/3"),
   robotlar: [ {robot, taraf, baslangic: {x, y, yon_derece}, on_yukleme, kod, dil, gorev} ]
 Koordinatlar metre; +x sahaya doğru (kırmızı sürücü kutusundan bakış), sağ = y < 0, yön 0° = +x, saat yönünün tersi +.
 """
@@ -50,6 +50,11 @@ class Proje:
     def sure(self):
         return float(self.veri.get("sure_s", 15))
 
+    @property
+    def awp(self):
+        """AWP eşiği: '6/2' (normal etkinlik) ya da '7/3' (Dünya Şampiyonası'na doğrudan eleme, SC8)."""
+        return self.veri.get("awp", "6/2")
+
     def yol(self, i):
         return os.path.join(self.klasor, self.robotlar[i]["kod"])
 
@@ -89,7 +94,7 @@ class Proje:
     def mac(self, visual=True, jitter=None, rng=None):
         from .game import Match
         m = Match([r["robot"] for r in self.robotlar], self.baslangiclar(),
-                  preload=[bool(r.get("on_yukleme")) for r in self.robotlar], visual=visual, seconds=self.sure)
+                  preload=[bool(r.get("on_yukleme")) for r in self.robotlar], visual=visual, seconds=self.sure, awp=self.awp)
         if jitter:
             m.reset(self.baslangiclar(jitter, rng, [m.duvar_ekseni(i) for i in range(len(self.robotlar))]))
         return m

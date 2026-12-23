@@ -194,20 +194,33 @@ python -m venv .venv
   - Duvara değme; goal, toggle ve oyun parçasına değmeme.
 - SG1 ihlali sahada uyarı olarak gösterilir; maç sonunda cezadır.
 
-### Robot kaydı (1. adım: sürüş + gövde)
+### Robot kaydı
 
 Menü: **Robot → Robot ekle (CAD'den)...**
-1. **CAD aç:** Tek bir STEP/STP ya da birden çok STL (STL'de her teker ayrı dosya, birim mm). Okuma ayrı süreçte çalışır; 75 MB'lık Assembly 2 yaklaşık 1,5–2 dakika sürer.
-2. **Kontrol et:** Program tekerleri, omni/düz türünü ve yukarı yönü önerir. Yanlışsa parçaya tıklayıp alttaki düğmelerle düzeltin. **Robotun önünü siz seçin** (kırmızı ok); CAD'den anlaşılamaz.
-3. **Form:** Motor, kartuş, yan başına motor, dişli oranı, portlar, ad ve tartılan kütle.
-4. **Kaydet ve sahada dene:** Robot `robotlar/<ad>/` klasörüne yazılır ve `projeler/<ad>_deneme` projesinde, port ayarları hazır bir otonom şablonuyla açılır. Yeni proje penceresinde de listelenir.
+1. **CAD aç:** Tek bir STEP/STP ya da birden çok STL (STL'de her teker ve hareketli parça ayrı dosya, birim mm). 75 MB'lık Assembly 2 yaklaşık 2 dakikada okunur.
+2. **Yön + teker:** Program tekerleri, omni/düz türünü ve yukarı yönü önerir. **Robotun önünü siz seçin** (kırmızı ok).
+3. **Sürüş:** Motor, kartuş, dişli oranı, portlar.
+4. **Kaldırma:** Tür seçin (tek kol / 4 bar, DR4B, asansör).
+   - Milleri gösterin: milin geçtiği parçayı tıklayıp **Seçili parça**; CAD'de mil parçası yoksa deliğin kenarına tıklayıp **Tıklanan nokta**.
+   - **Kolları öner** miller arasındaki kolları bulur; öbür parçaları seçip rol düğmeleriyle atayın. Vida gibi küçük parçalar komşusuna kendiliğinden katılır.
+   - Kaydırıcıyla oynatıp **En alçak = burası** ve **En yüksek = burası** deyin.
+5. **Kıskaç:** Pnömatik ya da motorlu. Çeneleri ve milleri seçin, oynatıp **Kapalı** ve **Açık** duruşu işaretleyin. Sarı hayalet pin, pin'in tutulduğu yeri gösterir. Tutma toleransı 14 mm gelir, değiştirilebilir.
+6. **Kaydet ve sahada dene:** Robot `robotlar/<ad>/` klasörüne yazılır, `projeler/<ad>_deneme` projesinde port ayarları hazır kod şablonuyla açılır.
 
-Varsayımlar ve sınırlar:
-- Çarpışma, büyük parçaların kutularından oluşur (en çok 80). Kütle dağılımı parça hacmiyle orantılıdır; toplam, formdaki değerdir.
-- Lastik sürtünmesi bütün robotlarda aynı varsayımdır. Takımın 2 m ve 360° sürelerine göre ayar henüz yok.
-- Kaldırma ve kıskaç henüz tanımlanamaz; bu parçalar gövdeyle birlikte sabit durur.
-- Bütün tekerler aynı çapta olmalı.
-- Doğrulama: Assembly 2 CAD'i bu pencereden kaydedildi. Elle hazırlanan modele göre 1,2 m 1,74 s (elle 1,70 s), 360° dönüş 1,67 s (elle 1,66 s).
+Kurallar ve varsayımlar:
+- Parça alıp bırakırken yalnız çeneler çarpışmadan muaftır; gövde goal'e ve yığına her zaman çarpar.
+- Kıskaç ya da tutulan parça 5°'den fazla eğikse kavrama ve oturma olmaz (düz tek kolda kol kalkınca kıskaç eğilir).
+- Motorlu kıskaç, açılış yolunun yarısını geçince açık sayılır.
+- Maç CAD'deki duruşla, kıskaç kapalı başlar.
+- Çarpışma büyük parçaların kutularından oluşur. Kütle dağılımı parça hacmiyle orantılıdır; toplam, formdaki değerdir. Lastik/yay desteği yoktur.
+- Lastik sürtünmesi bütün robotlarda aynı varsayımdır; 2 m ve 360° ölçümüyle ayar henüz yok.
+- Kayıtlı robot sonradan düzenlenemez; aynı adla yeniden kaydedilir.
+
+Doğrulama: Assembly 2 bu yolla kaydedildi. Kıskaç yüksekliği beş duruşta elle hazırlanan modelle en çok 1 mm fark etti. Yapay 4 bar ve asansör robotları ön yükleme pin'ini ve bir yığını goal'e yaklaşık 2 mm hatayla koydu.
+
+### AWP eşiği
+
+**Proje → AWP eşiği:** 6 yarım / 2 goal (varsayılan) ya da 7 yarım / 3 goal. Orta goal AWP'ye sayılmaz, puana eklenir. Hazır AWP senaryosu 6/2'yi alır, 7/3'ü almaz.
 
 ### Anlık oynatma
 
@@ -256,7 +269,7 @@ Uygulamada **Aç** ile bu klasörü seçin. İki robot da ön yüklemelidir.
 
 **Neden bu dağılım:**
 - Ek A'ya göre kırmızı çeyreklerdeki yığınlar 712 (-1.196, -1.196) ve 1126 (-0.598, -0.598). İkisinde de bardağın şeffaf yarısı yukarıda, içindeki pin sarı/sarı. Kırmızı sol ve kırmızı alt goal ile birlikte 0,598 m'lik bir kare oluşturuyorlar.
-- Assembly 2'nin kıskacı en fazla 238 mm'ye çıkıyor. Yığını pinli goal'ün üstüne koymak için bardağın altı alttaki pin'in ucunu (175 mm) aşmalı; bu da kıskacın en az ~330 mm'de olmasını gerektiriyor. Bu yüzden iki yığını AXON taşıyor; kıskacı 555 mm'ye kadar çıkıyor. Assembly 2 pin ve iki toggle işini alıyor.
+- İki yığını AXON taşıyor, Assembly 2 pin ve iki toggle işini alıyor. (Düzeltme, 23 Aralık: önceki sürümde Assembly 2'nin kıskacının en fazla 238 mm'ye çıktığı yazıyordu; bu ölçüm yanlıştı. Kaldırma 155–694 mm arasında çalışıyor, yani yükseklik Assembly 2'nin yığın koymasına engel değil. Bu senaryoda denenmedi.)
 - Bardak boş goal'e konamaz: kılavuza göre bardağın sayılması için içinde yerleşmiş (Placed) bir pin olmalı (SC2).
 
 **Sonuç: A ve B senaryoları 30 puan alır, AWP yok (yığın taşımıyorlar):**
