@@ -1,0 +1,143 @@
+"""Arka plan işleri (ayrı süreçlerde, arayüz donmasın): 100 deneme testi ve video kaydı."""
+import math
+import os
+import re
+import sys
+
+import numpy as np
+
+KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if KOK not in sys.path:
+    sys.path.insert(0, KOK)
+
+JITTER = (0.01, math.radians(1.0))          # başlangıç yerleştirme hatası: ±1 cm, ±1°
+KAMERA = dict(lookat=(-0.75, -0.40, 0.0), distance=3.6, azimuth=0.0, elevation=-60.0)   # kırmızı sürücü kutusundan
+
+_cache = {}
+ANAHTAR = ("OTURMADI", "İHLAL", "DEVRİLDİ", "HATASI", "duvara")       # başarısızlığı açıklayan olaylar
+
+
+def _proje(klasor, veri):
+    from vexsim.proje import Proje
+    return Proje(klasor, veri)
+
+
+def deneme(klasor, veri, kaynaklar, tohumlar):
+    """Verilen tohumlarla birer deneme. Model süreç başına bir kez kurulur, sonra yalnız sıfırlanır.
+    Dönen: [(tohum, başlangıçlar, sonuç)]"""
+    from vexsim.robots.kayitli import surum
+    pr = _proje(klasor, veri)
+    anahtar = (tuple((r["robot"], surum(r["robot"])) for r in pr.robotlar), tuple(bool(r.get("on_yukleme")) for r in pr.robotlar), pr.sure)
+    mac = _cache.get(anahtar)
+    if mac is None:
+        _cache.clear()
+        mac = _cache[anahtar] = pr.mac(visual=False)
+    out = []
+    mac.reset(pr.baslangiclar())
+    duvar = [mac.duvar_ekseni(i) for i in range(len(pr.robotlar))]      # duvara yaslı robot: hata yalnız duvar boyunca
+    for t in tohumlar:
+        rng = np.random.default_rng(t)
+        starts = pr.baslangiclar(None if t == 0 else JITTER, rng, duvar)
+        mac.reset(starts)
+        try:
+            R = pr.kosucu(mac, kaynaklar)
+            res = R.run()
+            hatalar = [f"r{i} program hatası: {p.error}" for i, p in enumerate(R.progs) if p and p.error]
+            if hatalar:
+                res = dict(res, awp=False, neden=hatalar + list(res.get("neden") or []))
+        except Exception as e:                       # sözdizimi hatası: tüm denemeler aynı hatayı verir
+            res = dict(awp=False, puan=0, neden=[f"program hatası: {e}"], yarim=0, goal=0)
+        res = {k: v for k, v in res.items() if k != "temas"} | dict(temas={f"{a}": b for a, b in (res.get("temas") or {}).items()})
+        res["ayrinti"] = [f"{t:.2f} s: {x}" for t, x in mac.events if any(k in x for k in ANAHTAR)]
+        out.append((t, [tuple(map(float, s)) for s in starts], res))
+    return out
+
+
+def ozet(sonuclar):
+    """Deneme listesinden özet (tohum 0 = nominal, hariç)."""
+    from collections import Counter
+    rs = [r for t, s, r in sonuclar if t != 0]
+    n = len(rs)
+    if not n:
+        return dict(n=0, awp_yuzde=0.0, puan_ort=0.0, puan_min=0, puan_max=0, nedenler=[])
+    def tur(r):                               # ayrıntıdaki sayıları atıp aynı türü say
+        a = [re.sub(r"[\d.]+", "#", x.split(": ", 1)[-1]) for x in r.get("ayrinti") or []]
+        return a or (r.get("neden") or ["?"])
+    nedenler = Counter(x for r in rs if not r["awp"] for x in tur(r))
+    return dict(n=n, awp_yuzde=100.0 * sum(r["awp"] for r in rs) / n, puan_ort=float(np.mean([r["puan"] for r in rs])),
+                puan_min=int(min(r["puan"] for r in rs)), puan_max=int(max(r["puan"] for r in rs)),
+                nedenler=nedenler.most_common())
+
+
+def video(klasor, veri, kaynaklar, yol, starts=None, fps=30):
+    """Saha + kod paneli videosu (mp4). Dönen: maç sonucu."""
+    import imageio_ffmpeg
+    import mujoco
+    from PIL import Image, ImageDraw, ImageFont
+
+    pr = _proje(klasor, veri)
+    mac = pr.mac(visual=True)
+    if starts:
+        mac.reset(starts)
+    R = pr.kosucu(mac, kaynaklar)
+    W, H = 960, 720
+    ren = mujoco.Renderer(mac.model, H, W)
+    cam = mujoco.MjvCamera()
+    cam.lookat[:], cam.distance, cam.azimuth, cam.elevation = KAMERA["lookat"], KAMERA["distance"], KAMERA["azimuth"], KAMERA["elevation"]
+
+    def font(size):
+        for f in ("C:/Windows/Fonts/consola.ttf", "C:/Windows/Fonts/cour.ttf", "DejaVuSansMono.ttf"):
+            try:
+                return ImageFont.truetype(f, size)
+            except OSError:
+                pass
+        return ImageFont.load_default()
+
+    f, small, big = font(15), font(13), font(19)
+    srcs = [p.source.splitlines() for p in R.progs]
+    npr = len(R.progs)
+    pw = W // npr if npr > 2 else W // 2
+    writer = imageio_ffmpeg.write_frames(yol, (W + pw * npr, H), fps=fps, quality=7, macro_block_size=8)
+    writer.send(None)
+    step = 1.0 / fps
+    try:
+        while mac.t < mac.seconds + 2.0 - 1e-9:
+            target = mac.t + step
+            while mac.t < target - 1e-9:
+                R.tick()
+            ren.update_scene(mac.data, cam)
+            img = Image.new("RGB", (W + pw * npr, H), (250, 250, 247))
+            img.paste(Image.fromarray(ren.render()), (0, 0))
+            d = ImageDraw.Draw(img)
+            d.rectangle([0, 0, W, 34], fill=(0, 0, 0))
+            d.text((10, 7), durum_yazisi(mac)[:118], font=small, fill=(255, 255, 255))
+            for i, p in enumerate(R.progs):
+                x0, rows = W + i * pw, 40
+                col = (176, 0, 32) if i % 2 == 0 else (11, 83, 148)
+                d.text((x0 + 8, 6), f"r{i} {mac.robots[i].name.upper()}", font=big, fill=col)
+                d.text((x0 + 8, 30), (p.status or "")[:52], font=small, fill=(60, 60, 60))
+                cur = p.current_line or (len(srcs[i]) if p.done else 1)
+                first = max(1, min(cur - rows // 2, len(srcs[i]) - rows + 1))
+                for k in range(rows):
+                    n = first + k
+                    if n > len(srcs[i]):
+                        break
+                    y = 52 + k * 16.5
+                    if n == p.current_line:
+                        d.rectangle([x0 + 2, y - 1, x0 + pw - 4, y + 15], fill=(255, 224, 102))
+                    d.text((x0 + 6, y), f"{n:3d} {srcs[i][n - 1][:54]}", font=f, fill=(20, 20, 20))
+                d.line([x0, 0, x0, H], fill=(180, 180, 180), width=2)
+            writer.send(np.asarray(img).tobytes())
+    finally:
+        writer.close()
+        ren.close()
+    return {k: v for k, v in (mac.result or {}).items() if k != "temas"}
+
+
+def durum_yazisi(mac):
+    h, g = mac.awp_counts()
+    tg = " ".join(f"{n}:{'KIRMIZI' if mac.toggles[n] == 1 else 'nötr'}" for n in ("left", "bottom"))
+    s = f"t = {mac.t:5.2f} / {mac.seconds:.0f} s  |  toggle {tg}  |  yarım {h}/6, goal {g}/2  |  puan {mac.points()}"
+    if mac.result:
+        s += "  |  " + ("AWP KAZANILDI" if mac.result["awp"] else "AWP YOK: " + "; ".join(mac.result["neden"]))
+    return s

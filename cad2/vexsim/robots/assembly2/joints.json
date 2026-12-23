@@ -1,0 +1,513 @@
+{
+ "kaynak": "C:/Users/Dell/Downloads/Assembly 2.step (Onshape, HOOPS 2026.8, mm)",
+ "uyari": "STEP'te eklem/mate bilgisi yok: tum eklemler geometriden TAHMIN",
+ "cerceve": "robot: x sag, y ileri (kiskac), z yukari, metre; orijin teker merkezlerinin ortasi, z=0 zemin",
+ "eklemler": [
+  {
+   "ad": "root",
+   "tur": "serbest",
+   "ebeveyn": "dunya",
+   "cocuk": "base (sase grubu)",
+   "guven": "-"
+  },
+  {
+   "ad": "ara_disli_arka_ara_sag",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "ara_disli_arka_ara_sag",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.1889,
+    -0.03808,
+    0.03529
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "ara_disli_arka_ara_sol",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "ara_disli_arka_ara_sol",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.18549,
+    -0.03788,
+    0.03492
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "ara_disli_on_ara_sag",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "ara_disli_on_ara_sag",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.1889,
+    0.03812,
+    0.03529
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "ara_disli_on_ara_sol",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "ara_disli_on_ara_sol",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.18549,
+    0.03832,
+    0.03492
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "teker_arka_sag",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "teker_arka_sag",
+   "eksen": [
+    -1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.1889,
+    -0.07618,
+    0.03529
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "teker_arka_sol",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "teker_arka_sol",
+   "eksen": [
+    -1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.18549,
+    -0.07598,
+    0.03492
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "teker_on_sag",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "teker_on_sag",
+   "eksen": [
+    -1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.1889,
+    0.07622,
+    0.03529
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "teker_on_sol",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "teker_on_sol",
+   "eksen": [
+    -1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.18549,
+    0.07642,
+    0.03492
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "teker_orta_sag",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "teker_orta_sag",
+   "eksen": [
+    -1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.1889,
+    2e-05,
+    0.03529
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "teker_orta_sol",
+   "tur": "doner",
+   "ebeveyn": "sase",
+   "cocuk": "teker_orta_sol",
+   "eksen": [
+    -1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.18549,
+    0.00022,
+    0.03492
+   ],
+   "aralik": "sinirsiz",
+   "surus": "taraf hizi (36T aktarma 1:1)",
+   "guven": "yuksek",
+   "kanit": "2.76 inc mil ekseni teker/36T disli ve sase deliklerinden geciyor (cakisma <0.5 mm)"
+  },
+  {
+   "ad": "kaldirma",
+   "tur": "doner (bagimsiz)",
+   "ebeveyn": "sase",
+   "cocuk": "kol_ref",
+   "eksen": [
+    -1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.0,
+    0.00303,
+    -0.00884,
+    0.29306
+   ],
+   "aralik": [
+    -0.22,
+    1.7
+   ],
+   "eyleyici": "4x V5 5.5W, 12T->60T 5:1, en fazla 10 N.m (TAHMIN)",
+   "guven": "yuksek",
+   "kanit": "kule-alt kol vidalari (60, 155) ve 60T milleri kol deliklerinden geciyor; kol boylari 127 / 203.2 / 209.6 mm (10, 16, 16.5 delik)",
+   "not": "sag/sol kollar yarim delik farkli takilmis: ayni q'da en fazla 9.1 mm zorlanma"
+  },
+  {
+   "ad": "alt_kol_sag",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "sase",
+   "cocuk": "alt_kol_sag",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.12856,
+    -0.01174,
+    0.28976
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 1.9e-05 rad",
+   "guven": "yuksek",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "alt_kol_sol",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "sase",
+   "cocuk": "alt_kol_sol",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.1225,
+    -0.00594,
+    0.29636
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 2.5e-05 rad",
+   "guven": "yuksek",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "ust_kol_sag",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "orta",
+   "cocuk": "ust_kol_sag",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.11395,
+    -0.10798,
+    0.27063
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 1.7e-05 rad",
+   "guven": "yuksek",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "ust_kol_sol",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "orta",
+   "cocuk": "ust_kol_sol",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.10777,
+    -0.10788,
+    0.28367
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 1.1e-05 rad",
+   "guven": "yuksek",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "ust_cubuk_sag",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "orta",
+   "cocuk": "ust_cubuk_sag",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.10135,
+    -0.10798,
+    0.33433
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 1.7e-05 rad",
+   "guven": "orta",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "ust_cubuk_sol",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "orta",
+   "cocuk": "ust_cubuk_sol",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.09753,
+    -0.10788,
+    0.34697
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 1.1e-05 rad",
+   "guven": "orta",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "alt_cubuk_sol",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "orta",
+   "cocuk": "alt_cubuk_sol",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.12559,
+    -0.10788,
+    0.15647
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 2.5e-05 rad",
+   "guven": "dusuk",
+   "kanit": "orta kuledeki ucu mile oturuyor (1.1 mm), kule ucu hicbir delige oturmuyor; paralelkenar varsayildi. Sol karsiligi CAD'de yok."
+  },
+  {
+   "ad": "pinyon_sag_alt",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "orta",
+   "cocuk": "pinyon_sag_alt",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.10756,
+    -0.10798,
+    0.16923
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 9.7e-05 rad",
+   "guven": "yuksek",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "pinyon_sag_ust",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "orta",
+   "cocuk": "pinyon_sag_ust",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    0.10756,
+    -0.10798,
+    0.30893
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 8.7e-05 rad",
+   "guven": "yuksek",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "pinyon_sol_alt",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "orta",
+   "cocuk": "pinyon_sol_alt",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.10217,
+    -0.10788,
+    0.18187
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 1.3e-04 rad",
+   "guven": "yuksek",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "pinyon_sol_ust",
+   "tur": "doner (q'ya bagli)",
+   "ebeveyn": "orta",
+   "cocuk": "pinyon_sol_ust",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "nokta": [
+    -0.10217,
+    -0.10788,
+    0.32157
+   ],
+   "bag": "q'nun 4. derece polinomu, uyum hatasi 5.6e-05 rad",
+   "guven": "yuksek",
+   "kanit": "mil/vida ekseni kol deliklerinden geciyor"
+  },
+  {
+   "ad": "orta / ust_ref / tasiyici",
+   "tur": "doner (q'ya bagli, gercekte oteleme)",
+   "ebeveyn": "kol_ref",
+   "eksen": [
+    1,
+    0,
+    0
+   ],
+   "bag": "orta ve tasiyici yere gore hep dik kalir (DR4B)",
+   "guven": "yuksek"
+  },
+  {
+   "ad": "kiskac",
+   "tur": "doner",
+   "ebeveyn": "tasiyici",
+   "cocuk": "cene_sag",
+   "eksen": [
+    0,
+    0,
+    -1
+   ],
+   "nokta": [
+    0.02097,
+    0.04391,
+    0.21125
+   ],
+   "aralik": [
+    -0.35,
+    0.7
+   ],
+   "bag": null,
+   "eyleyici": "PNOMATIK silindir VARSAYIMI (CAD'de yok): iki konumlu, acma 1.3 / kapama 1.1 N.m sabit moment, valf gecikmesi 0.03 s, uctan uca ~0.15 s",
+   "guven": "orta",
+   "kanit": "4.25 inc dikey miller tasiyici ve cene deliklerinden geciyor; 36T disliler 38.1 mm araliklarla esli"
+  },
+  {
+   "ad": "kiskac_sol",
+   "tur": "doner",
+   "ebeveyn": "tasiyici",
+   "cocuk": "cene_sol",
+   "eksen": [
+    0,
+    0,
+    1
+   ],
+   "nokta": [
+    -0.01813,
+    0.04391,
+    0.21125
+   ],
+   "aralik": [
+    -0.35,
+    0.7
+   ],
+   "bag": "kiskac ile ayni (36T-36T ters yon)",
+   "eyleyici": "kiskac ile birlikte",
+   "guven": "orta",
+   "kanit": "4.25 inc dikey miller tasiyici ve cene deliklerinden geciyor; 36T disliler 38.1 mm araliklarla esli"
+  }
+ ],
+ "kutle_kg": {
+  "cad": 3.959,
+  "elektronik": 0.64,
+  "not_": "hacim x yogunluk (Al 2.70, celik 7.85, disli 1.35); motor 0.155/0.110, teker 0.10-0.11 TAHMIN"
+ }
+}

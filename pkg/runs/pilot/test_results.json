@@ -1,0 +1,92 @@
+{
+ "10": {
+  "awp": 0.0,
+  "points": 0.0,
+  "halves": 0.0,
+  "goals": 0.0,
+  "violation": 0.0,
+  "wall": 0.0,
+  "episodes": 4
+ },
+ "20": {
+  "awp": 0.0,
+  "points": 0.0,
+  "halves": 0.0,
+  "goals": 0.0,
+  "violation": 0.0,
+  "wall": 0.75,
+  "episodes": 4
+ },
+ "30": {
+  "awp": 0.0,
+  "points": 0.0,
+  "halves": 0.0,
+  "goals": 0.0,
+  "violation": 0.0,
+  "wall": 0.0,
+  "episodes": 4
+ },
+ "40": {
+  "awp": 0.0,
+  "points": 0.0,
+  "halves": 0.0,
+  "goals": 0.0,
+  "violation": 0.0,
+  "wall": 0.0,
+  "episodes": 4
+ },
+ "50": {
+  "awp": 0.0,
+  "points": 0.0,
+  "halves": 0.0,
+  "goals": 0.0,
+  "violation": 0.0,
+  "wall": 0.0,
+  "episodes": 4
+ },
+ "60": {
+  "awp": 0.0,
+  "points": 0.0,
+  "halves": 0.0,
+  "goals": 0.0,
+  "violation": 0.0,
+  "wall": 0.0,
+  "episodes": 4
+ },
+ "70": {
+  "awp": 0.0,
+  "points": 12.5,
+  "halves": 2.5,
+  "goals": 1.0,
+  "violation": 0.0,
+  "wall": 0.0,
+  "episodes": 4
+ },
+ "80": {
+  "awp": 0.0,
+  "points": 31.25,
+  "halves": 4.25,
+  "goals": 1.0,
+  "violation": 0.0,
+  "wall": 0.25,
+  "episodes": 4
+ },
+ "90": {
+  "awp": 0.0,
+  "points": 3.75,
+  "halves": 0.75,
+  "goals": 0.25,
+  "violation": 0.0,
+  "wall": 0.0,
+  "episodes": 4
+ },
+ "100": {
+  "awp": 0.0,
+  "points": 6.25,
+  "halves": 1.25,
+  "goals": 0.5,
+  "violation": 0.0,
+  "wall": 0.0,
+  "episodes": 4
+ }
+}

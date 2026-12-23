@@ -1,0 +1,12 @@
+{
+ "env": "3d",
+ "mode": "awp",
+ "stage": 2,
+ "jitter": false,
+ "timesteps": 150000,
+ "n_envs": 8,
+ "seed": 0,
+ "out": "runs/pilot3d",
+ "resume": null,
+ "physics": "MuJoCo 3D"
+}

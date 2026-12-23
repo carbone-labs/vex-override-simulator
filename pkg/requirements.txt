@@ -1,0 +1,11 @@
+gymnasium>=1.0
+pybullet>=3.2
+numpy
+stable-baselines3>=2.3
+sb3-contrib>=2.3      # TRPO (Trust Region Policy Optimization)
+torch
+tensorboard
+mujoco>=3.2,<4       # 3D ortam (vex3d)
+pillow
+# only needed to re-export the CAD mesh from the STEP file:
+# cadquery-ocp trimesh fast-simplification

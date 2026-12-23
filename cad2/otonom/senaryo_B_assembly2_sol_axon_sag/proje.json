@@ -1,0 +1,35 @@
+{
+  "ad": "Senaryo B: Assembly 2 SOLDA, AXON SAĞDA",
+  "surum": 1,
+  "oyun": "override",
+  "sure_s": 15,
+  "not_": "Override v2.1: sağ = alt duvar (alt çeyrek), sol = sol duvar (sol çeyrek). Robotlar başlangıçta duvara değer (SG1).",
+  "robotlar": [
+    {
+      "robot": "assembly2",
+      "taraf": "sol",
+      "baslangic": {
+        "x": -1.631,
+        "y": -0.05,
+        "yon_derece": 0.0
+      },
+      "on_yukleme": false,
+      "kod": "assembly2_main.cpp",
+      "dil": "cpp",
+      "gorev": "sol toggle"
+    },
+    {
+      "robot": "axon",
+      "taraf": "sağ",
+      "baslangic": {
+        "x": 0.91,
+        "y": -1.59,
+        "yon_derece": 90.0
+      },
+      "on_yukleme": true,
+      "kod": "axon_main.cpp",
+      "dil": "cpp",
+      "gorev": "alt toggle + pin -> kırmızı alt goal"
+    }
+  ]
+}

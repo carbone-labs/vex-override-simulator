@@ -1,0 +1,11 @@
+{
+ "mode": "awp",
+ "stage": 1,
+ "jitter": true,
+ "timesteps": 100000,
+ "n_envs": 8,
+ "seed": 0,
+ "out": "runs/pilot",
+ "resume": null,
+ "physics": "basit 2D (pybullet kurulu de\u011fil)"
+}

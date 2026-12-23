@@ -1,0 +1,691 @@
+"""VEXcode V5 C++ API'sinin simülasyondaki karşılığı (otonomda kullanılan alt küme).
+
+Her cihaz, robotun fiziksel kablolamasına (hardware.py) bağlanır. Kontrol döngüsü 10 ms (V5 motorlarıyla aynı);
+fizik 2 ms adımla ilerler. Motorlar hız modunda çalışır (V5 motorunun iç hız denetleyicisi gibi); konum
+komutları (spinFor, driveFor...) hızlanma sınırlı bir profille hedefe gider ve fren moduyla durur.
+"""
+import math
+
+import numpy as np
+
+from .hardware import CART_RPM
+
+TICK = 0.01
+
+# ----------------------------------------------------------------------------- birimler / sabitler
+forward, reverse = "forward", "reverse"
+fwd, rev = forward, reverse
+right, left = "right", "left"
+percent, pct, rpm, dps, volt = "percent", "percent", "rpm", "dps", "volt"
+degrees, deg, turns = "degrees", "degrees", "turns"
+mm, inches, cm = "mm", "inches", "cm"
+msec, seconds, sec = "msec", "seconds", "seconds"
+brake, coast, hold = "brake", "coast", "hold"
+ratio36_1, ratio18_1, ratio6_1 = "ratio36_1", "ratio18_1", "ratio6_1"
+primary, partner = "primary", "partner"
+PORTS = {f"PORT{i}": i for i in range(1, 22)}
+
+
+class VexError(Exception):
+    pass
+
+
+def _sgn(direction):
+    if isinstance(direction, bool) or not isinstance(direction, str):
+        raise VexError(f"yön bekleniyordu (forward/reverse/left/right), {direction!r} verildi")
+    if direction in (forward, right):
+        return 1.0
+    if direction in (reverse, left):
+        return -1.0
+    raise VexError(f"yön anlaşılmadı: {direction}")
+
+
+def _ms(t, units=msec):
+    return t / 1000.0 if units == msec else float(t)
+
+
+def _deg(v, units=degrees):
+    return v * 360.0 if units == turns else float(v)
+
+
+def _mm(v, units=mm):
+    return {mm: 1.0, inches: 25.4, cm: 10.0}[units] * v
+
+
+class Blocker:
+    """Komut bitene dek programı bekleten nesne (yorumlayıcı her 10 ms'de done() sorar)."""
+
+    def __init__(self, done, desc=""):
+        self.done, self.desc = done, desc
+
+
+# ----------------------------------------------------------------------------- bağlam
+class Ctx:
+    """Bir robotun beyni: cihazlar, saat, kayıt."""
+
+    def __init__(self, match, idx, hw):
+        self.match, self.idx, self.hw = match, idx, hw
+        self.robot = match.robots[idx]
+        self.devices, self.screen, self.warnings = [], [], []
+        self.t0 = match.t
+        self.enabled = True
+        self._yaw_prev = self.robot.pose()[1]
+        self.yaw_unwrapped = 0.0           # başlangıçtan bu yana saat yönü tersi (rad)
+        self.q0 = {k: float(match.data.qpos[v["q"]]) for k, v in self.robot.mech.items()}
+
+    def now(self):
+        return self.match.t - self.t0
+
+    def warn(self, text):
+        if text not in self.warnings:
+            self.warnings.append(text)
+            self.match.log(f"r{self.idx} UYARI: {text}")
+
+    def update(self, dt=TICK):
+        """Her 10 ms: jiroskop takibi, motor denetleyicileri -> robot komutları."""
+        yaw = self.robot.pose()[1]
+        self.yaw_unwrapped += (yaw - self._yaw_prev + math.pi) % (2 * math.pi) - math.pi
+        self._yaw_prev = yaw
+        for dv in sorted(self.devices, key=lambda d: isinstance(d, Motor)):     # önce sürüş görevleri, sonra motorlar
+            dv.control(dt)
+        r = self.robot
+        motors = [d for d in self.devices if isinstance(d, Motor) and d.hwp]
+        cmd = {}
+        for s in ("L", "R"):
+            ms = [m for m in motors if m.hwp["kind"] == "drive" and m.hwp["side"] == s]
+            cmd[s] = float(np.clip(np.mean([m.phys_out * m.hwp["sign"] for m in ms]), -1, 1)) if ms and self.enabled else 0.0
+            if ms and all(m.mode == "stop" and m.stopping == coast for m in ms) or not self.enabled:
+                r.coast.add(s)
+            else:
+                r.coast.discard(s)
+        r.cmd["left"], r.cmd["right"] = cmd["L"], cmd["R"]
+        for k, v in r.mech.items():
+            if v.get("kind") == "pnomatik":
+                continue
+            ms = [m for m in motors if m.hwp["kind"] == "mech" and m.hwp["mech"] == k]
+            if not ms or not self.enabled:
+                continue
+            f = float(np.mean([m.phys_out * m.hwp["sign"] for m in ms]))
+            lo, hi = v["range"]
+            pos = [m for m in ms if m.mode == "pos"]
+            if pos:                                   # konum komutu: servo hedefi motor hedefini geçmez
+                tq, step = float(np.mean([m.mech_target() for m in pos])), abs(f) * v["speed"] * dt
+                r.goal[k] = float(np.clip(r.goal[k] + np.clip(tq - r.goal[k], -step, step), lo, hi))
+            else:
+                r.goal[k] = float(np.clip(r.goal[k] + f * v["speed"] * dt, lo, hi))
+
+    def disable(self):
+        """Otonom bitti: VEX tüm motorları bırakır (boşta), pnömatik olduğu gibi kalır."""
+        self.enabled = False
+        r = self.robot
+        r.cmd["left"] = r.cmd["right"] = 0.0
+        r.coast.update(("L", "R"))
+        for k, v in r.mech.items():
+            if v.get("kind") != "pnomatik":
+                r.goal[k] = float(self.match.data.qpos[v["q"]])
+
+
+# ----------------------------------------------------------------------------- motor
+class Motor:
+    def __init__(self, ctx, port, *args):
+        self.ctx, self.port = ctx, port
+        cart, rev_ = ratio18_1, False
+        for a in args:
+            if isinstance(a, bool):
+                rev_ = a
+            elif isinstance(a, str) and a.startswith("ratio"):
+                cart = a
+        self.eff = -1.0 if rev_ else 1.0
+        self.hwp = ctx.hw["motors"].get(port)
+        if self.hwp is None:
+            ctx.warn(f"PORT{port}: bu portta motor yok (kodda tanımlı)")
+        elif self.hwp["cart"] != cart:
+            ctx.warn(f"PORT{port}: kodda {cart}, robotta {self.hwp['cart']} kartuş")
+        if self.hwp and self.hwp["kind"] == "none":
+            self.hwp = None
+        self.max_dps = CART_RPM[self.hwp["cart"] if self.hwp else cart] * 6.0
+        self.vel_pct, self.stopping = 50.0, coast
+        self.mode, self.out, self.phys_out = "stop", 0.0, 0.0
+        self.target, self.hold_at, self.offset = 0.0, None, 0.0
+        self.timeout, self.t_start = None, 0.0
+        self.offset = self._raw()
+        ctx.devices.append(self)
+
+    # --- fiziksel okuma
+    def _raw(self):
+        """Motor milinin fiziksel açısı (derece, motorun kendi ileri yönünde)."""
+        h, r = self.hwp, self.ctx.robot
+        if h is None:
+            return 0.0
+        if h["kind"] == "drive":
+            return math.degrees(r.enc[h["side"]]) * self.ctx.hw["gear"] * h["sign"]
+        q = float(self.ctx.match.data.qpos[r.mech[h["mech"]]["q"]]) - self.ctx.q0[h["mech"]]
+        return q / h["per_deg"] * h["sign"]
+
+    def _raw_dps(self):
+        h, r = self.hwp, self.ctx.robot
+        if h is None:
+            return 0.0
+        if h["kind"] == "drive":
+            return math.degrees(r.side_v[h["side"]] / r.drive.wheel_r) * self.ctx.hw["gear"] * h["sign"]
+        mj = r.mech[h["mech"]]
+        jid = r.m.jnt_dofadr[r.m.joint(r.p + mj["joint"]).id]
+        return float(self.ctx.match.data.qvel[jid]) / h["per_deg"] * h["sign"]
+
+    def _accel(self):
+        h = self.hwp
+        if h and h["kind"] == "drive":                     # ~2.5 m/s² teker ivmesine karşılık
+            return math.degrees(2.5 / self.ctx.robot.drive.wheel_r) * self.ctx.hw["gear"]
+        return self.max_dps * 8
+
+    def mech_target(self):
+        h = self.hwp
+        return self.ctx.q0[h["mech"]] + (self.target * self.eff + self.offset) * h["per_deg"] * h["sign"]
+
+    # --- API
+    def position(self, units=degrees):
+        p = (self._raw() - self.offset) * self.eff
+        return p / 360.0 if units == turns else p
+
+    def velocity(self, units=percent):
+        v = self._raw_dps() * self.eff
+        return {percent: v / self.max_dps * 100, rpm: v / 6.0, dps: v}[units]
+
+    def setPosition(self, value, units=degrees):
+        self.offset = self._raw() - _deg(value, units) * self.eff
+
+    def resetPosition(self):
+        self.setPosition(0)
+
+    def setVelocity(self, value, units=percent):
+        self.vel_pct = self._pct(value, units)
+
+    def setStopping(self, mode):
+        self.stopping = mode
+
+    def setBrake(self, mode):
+        self.stopping = mode
+
+    def setTimeout(self, t, units=msec):
+        self.timeout = _ms(t, units)
+
+    def setMaxTorque(self, value, units=percent):
+        self.ctx.warn("setMaxTorque simülasyonda yok sayılıyor")
+
+    def setReversed(self, value):
+        self.eff = -1.0 if value else 1.0
+
+    def _pct(self, v, units):
+        if units == percent:
+            return v
+        if units == rpm:
+            return v * 6.0 / self.max_dps * 100
+        if units == volt:
+            return v / 12.0 * 100
+        if units == dps:
+            return v / self.max_dps * 100
+        raise VexError(f"hız birimi anlaşılmadı: {units}")
+
+    # ölçümler (yaklaşık: simülasyonda akım/sıcaklık modeli yok)
+    def temperature(self, units="celsius"):
+        return 30.0
+
+    def current(self, units="amp"):
+        return abs(self.phys_out) * 2.5
+
+    def voltage(self, units=volt):
+        return self.phys_out * 12.0
+
+    def torque(self, units="Nm"):
+        return 0.0
+
+    def power(self, units="watt"):
+        return 0.0
+
+    def efficiency(self, units=percent):
+        return 0.0
+
+    def installed(self):
+        return self.hwp is not None
+
+    def _vel_args(self, rest):
+        vel, wait_ = self.vel_pct, True
+        rest = list(rest)
+        if rest and isinstance(rest[-1], bool):
+            wait_ = rest.pop()
+        if len(rest) >= 2:
+            vel = self._pct(rest[0], rest[1])
+        elif len(rest) == 1:
+            vel = rest[0]
+        return vel, wait_
+
+    def spin(self, direction, *rest):
+        vel, _ = self._vel_args(rest) if rest else (self.vel_pct, True)
+        self.mode, self.out = "vel", _sgn(direction) * vel / 100.0
+        return None
+
+    def spinFor(self, direction, amount=None, units=degrees, *rest):
+        if not isinstance(direction, str):              # spinFor(90, degrees, ...) yönsüz yazım
+            direction, amount, units, rest = forward, direction, amount if amount is not None else degrees, ((units,) + rest if units != degrees or rest else ())
+            if amount < 0:
+                direction, amount = reverse, -amount
+        if units in (msec, seconds):
+            self.spin(direction, *rest[:2])
+            end = self.ctx.now() + _ms(amount, units)
+            b = Blocker(lambda: self.ctx.now() >= end - 1e-9, "spinFor (süre)")
+            return b if (not rest or rest[-1] is not False) else None
+        vel, wait_ = self._vel_args(rest)
+        return self._goto(self.position() + _sgn(direction) * _deg(amount, units), vel, wait_)
+
+    def spinToPosition(self, value, units=degrees, *rest):
+        vel, wait_ = self._vel_args(rest)
+        return self._goto(_deg(value, units), vel, wait_)
+
+    def _goto(self, target, vel, wait_):
+        self.mode, self.target, self.goto_vel, self.still = "pos", target, abs(vel), 0.0
+        self.t_start = self.ctx.now()
+        b = Blocker(self.isDone, f"hedef {target:.0f}°")
+        return b if wait_ else None
+
+    def stop(self, mode=None):
+        self.mode, self.out = "stop", 0.0
+        if mode:
+            self.stopping = mode
+        self.hold_at = self.position()
+
+    def isDone(self):
+        return self.mode != "pos"
+
+    def isSpinning(self):
+        return self.mode != "stop"
+
+    def control(self, dt):
+        if self.mode == "pos":
+            err = self.target - self.position()
+            vmax = self.goto_vel / 100.0 * self.max_dps
+            v = math.copysign(min(vmax, math.sqrt(2 * self._accel() * abs(err)), 8 * abs(err) + 20), err)
+            self.out = v / self.max_dps
+            timed_out = self.timeout and self.ctx.now() - self.t_start > self.timeout
+            # mekanizma: servo hedefi motor hedefine ulaştı ve mekanizma durduysa motor "bitti" sayar
+            # (gerçek motorun integral terimi ağırlık sarkmasını kapatır; servo modelinde kalan birkaç derece)
+            settled = False
+            if self.hwp and self.hwp["kind"] == "mech":
+                k = self.hwp["mech"]
+                at_goal = abs(self.ctx.robot.goal[k] - self.mech_target()) < 1e-6 or self.ctx.robot.goal[k] in self.ctx.robot.mech[k]["range"]
+                self.still = self.still + dt if at_goal and abs(self.velocity(dps)) < 20 else 0.0
+                settled = self.still >= .1
+            if abs(err) < 4 or timed_out or settled:
+                self.stop()
+        if self.mode == "stop":
+            if self.stopping == hold and self.hold_at is not None:
+                self.out = float(np.clip((self.hold_at - self.position()) * .02, -1, 1))
+            else:
+                self.out = 0.0
+        self.phys_out = float(np.clip(self.out, -1, 1)) * self.eff
+
+
+class MotorGroup:
+    def __init__(self, ctx, *motors):
+        self.ctx, self.motors = ctx, list(motors)
+
+    def __getattr__(self, name):
+        first = self.motors[0]
+        if name in ("position", "velocity", "isDone", "isSpinning"):
+            if name == "isDone":
+                return lambda: all(m.isDone() for m in self.motors)
+            if name == "isSpinning":
+                return lambda: any(m.isSpinning() for m in self.motors)
+            return getattr(first, name)
+
+        def call(*a):
+            res = [getattr(m, name)(*a) for m in self.motors]
+            bl = [r for r in res if isinstance(r, Blocker)]
+            if bl:
+                return Blocker(lambda: all(b.done() for b in bl), bl[0].desc)
+            return None
+        return call
+
+
+# ----------------------------------------------------------------------------- jiroskop
+class Inertial:
+    def __init__(self, ctx, port):
+        self.ctx, self.port = ctx, port
+        if port not in ctx.hw["imu"]:
+            ctx.warn(f"PORT{port}: bu portta inertial sensör yok")
+        self.h_off = 0.0
+        self.r_off = 0.0
+
+    def _cw(self):
+        return -math.degrees(self.ctx.yaw_unwrapped)
+
+    def heading(self, units=degrees):
+        return (self._cw() + self.h_off) % 360.0
+
+    def rotation(self, units=degrees):
+        return self._cw() + self.r_off
+
+    def setHeading(self, value, units=degrees):
+        self.h_off = value - self._cw()
+
+    def setRotation(self, value, units=degrees):
+        self.r_off = value - self._cw()
+
+    def resetHeading(self):
+        self.setHeading(0)
+
+    def resetRotation(self):
+        self.setRotation(0)
+
+    def calibrate(self):
+        return None
+
+    def startCalibration(self):
+        return None
+
+    def isCalibrating(self):
+        return False
+
+    def installed(self):
+        return self.port in self.ctx.hw["imu"]
+
+
+# ----------------------------------------------------------------------------- sürüş (smartdrive)
+class SmartDrive:
+    def __init__(self, ctx, lg, rg, gyro=None, wheel_travel=319.19, track=320, base=40, units=mm, ratio=1.0):
+        self.ctx, self.L, self.R, self.gyro = ctx, lg, rg, gyro
+        self.travel, self.track, self.ratio = _mm(wheel_travel, units), _mm(track, units), float(ratio)
+        self.drive_vel, self.turn_vel = 50.0, 50.0
+        self.stopping, self.timeout = brake, None
+        self.turn_thr, self.turn_k = 1.0, 1.0
+        self.task = None
+        self.rot0 = 0.0
+        ctx.devices.append(self)
+        if abs(ctx.hw["gear"] - self.ratio) > .02:
+            ctx.warn(f"smartdrive dişli oranı kodda {self.ratio:.3f}, robotta {ctx.hw['gear']:.3f}")
+
+    def _groups(self):
+        return (self.L, self.R)
+
+    def setDriveVelocity(self, v, units=percent):
+        self.drive_vel = v
+
+    def setTurnVelocity(self, v, units=percent):
+        self.turn_vel = v
+
+    def setStopping(self, mode):
+        self.stopping = mode
+        for g in self._groups():
+            g.setStopping(mode)
+
+    def setTimeout(self, t, units=msec):
+        self.timeout = _ms(t, units)
+
+    def setTurnThreshold(self, t):
+        self.turn_thr = t
+
+    def setTurnConstant(self, k):
+        self.turn_k = k
+
+    def setHeading(self, v, units=degrees):
+        if self.gyro is None:
+            self.rot0 += _deg(v, units) - self.heading()
+            return
+        self.gyro.setHeading(v, units)
+
+    def setRotation(self, v, units=degrees):
+        if self.gyro is None:
+            self.rot0 += _deg(v, units) - self.rotation()
+            return
+        self.gyro.setRotation(v, units)
+
+    def heading(self, units=degrees):
+        if self.gyro is None:
+            return self.rotation() % 360.0
+        return self.gyro.heading(units)
+
+    def rotation(self, units=degrees):
+        if self.gyro is None:                           # jiroskopsuz drivetrain: tekerlerden (kayma hesaba katılmaz)
+            dl = sum(m.position() for m in self.L.motors) / len(self.L.motors)
+            dr = sum(m.position() for m in self.R.motors) / len(self.R.motors)
+            return (dl - dr) / 360.0 * self.travel / self.ratio / self.track * 180.0 / math.pi + self.rot0
+        return self.gyro.rotation(units)
+
+    def velocity(self, units=percent):
+        return (self.L.velocity(units) + self.R.velocity(units)) / 2
+
+    def _vel(self, rest, default):
+        rest = list(rest)
+        wait_ = rest.pop() if rest and isinstance(rest[-1], bool) else True
+        vel = rest[0] if rest else default
+        return vel, wait_
+
+    def drive(self, direction, *rest):
+        vel, _ = self._vel(rest, self.drive_vel)
+        self.task = None
+        for g in self._groups():
+            g.spin(direction, vel, percent)
+
+    def turn(self, direction, *rest):
+        vel, _ = self._vel(rest, self.turn_vel)
+        self.task = None
+        s = _sgn(direction)
+        self.L.spin(forward, s * vel, percent)
+        self.R.spin(forward, -s * vel, percent)
+
+    def stop(self, mode=None):
+        self.task = None
+        for g in self._groups():
+            g.stop(mode or self.stopping)
+
+    def driveFor(self, direction, dist=None, units=mm, *rest):
+        if not isinstance(direction, str):              # driveFor(300, mm, ...) yönsüz yazım
+            rest = ((units,) + rest) if (units != mm or rest) else ()
+            direction, dist, units = forward, direction, dist if dist is not None else mm
+            if dist < 0:
+                direction, dist = reverse, -dist
+        vel, wait_ = self._vel(rest, self.drive_vel)
+        d = _sgn(direction) * _mm(dist, units) / self.travel * 360.0 * self.ratio
+        t0 = self.ctx.now()
+        for g in self._groups():
+            g.setStopping(self.stopping)
+            for m in g.motors:
+                m.timeout = None
+                m._goto(m.position() + d, vel, False)
+        self.task = ("drive", t0)
+        b = Blocker(self.isDone, f"driveFor {_mm(dist, units):.0f} mm")
+        return b if wait_ else None
+
+    def turnFor(self, direction, angle=None, units=degrees, *rest):
+        if not isinstance(direction, str):              # turnFor(90, degrees, ...) yönsüz yazım
+            rest = ((units,) + rest) if (units != degrees or rest) else ()
+            direction, angle, units = right, direction, angle if angle is not None else degrees
+        return self.turnToRotation(self.rotation() + _sgn(direction) * _deg(angle, units), degrees, *rest)
+
+    def turnToHeading(self, angle, units=degrees, *rest):
+        err = (_deg(angle, units) - self.heading() + 180) % 360 - 180
+        return self.turnToRotation(self.rotation() + err, degrees, *rest)
+
+    def turnToRotation(self, angle, units=degrees, *rest):
+        vel, wait_ = self._vel(rest, self.turn_vel)
+        self.task = ("turn", self.ctx.now(), _deg(angle, units), vel)
+        b = Blocker(self.isDone, f"dönüş -> {_deg(angle, units):.0f}°")
+        return b if wait_ else None
+
+    def isDone(self):
+        return self.task is None
+
+    def isMoving(self):
+        return self.task is not None or any(g.isSpinning() for g in self._groups())
+
+    def control(self, dt):
+        if not self.task:
+            return
+        kind, t0 = self.task[:2]
+        timed_out = self.timeout and self.ctx.now() - t0 > self.timeout
+        if kind == "drive":
+            if timed_out:
+                self.stop()
+            elif all(g.isDone() for g in self._groups()):
+                self.task = None
+            return
+        target, vel = self.task[2:]
+        err = target - self.rotation()
+        if abs(err) < self.turn_thr or timed_out:
+            self.stop()
+            return
+        u = math.copysign(min(vel, max(2.0, self.turn_k * abs(err))), err)
+        self.L.spin(forward, u, percent)
+        self.R.spin(forward, -u, percent)
+
+
+# ----------------------------------------------------------------------------- 3 telli port
+class DigitalOut:
+    def __init__(self, ctx, port):
+        self.ctx, self.port, self.v = ctx, port, False
+        self.hwp = ctx.hw["three_wire"].get(port)
+        if self.hwp is None:
+            ctx.warn(f"3 telli {port}: bu portta piston yok")
+        self.set(False)
+
+    def set(self, value):
+        self.v = bool(value)
+        h = self.hwp
+        if h is None or not self.ctx.enabled:
+            return None
+        is_open = self.v == h["open_when"]
+        if h["kind"] == "pneu":
+            r = self.ctx.robot
+            lo, hi = r.mech[h["mech"]]["range"]
+            r.goal[h["mech"]] = hi if is_open else lo
+            self.ctx.match.claw_command(self.ctx.idx, is_open)      # kavrama / bırakma kuralları (maç katmanı)
+        elif h["kind"] == "pinclaw":
+            self.ctx.match.claw_command(self.ctx.idx, is_open)
+        return None
+
+    def value(self):
+        return int(self.v)
+
+    def control(self, dt):
+        pass
+
+
+class Pneumatics(DigitalOut):
+    def open(self):
+        return self.set(True)
+
+    def close(self):
+        return self.set(False)
+
+
+# ----------------------------------------------------------------------------- beyin, saat, ekran
+class _Ports:
+    def __getattr__(self, n):
+        if n in "ABCDEFGH" and len(n) == 1:
+            return n
+        raise AttributeError(n)
+
+
+class _Screen:
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    def print(self, fmt_, *args):
+        import re
+        f = re.sub(r"%([-+ #0]*\d*(?:\.\d+)?)(?:hh|h|ll|l|z|j|t|L)?([diouxXeEfgGcs%])", r"%\1\2", str(fmt_)) if isinstance(fmt_, str) else fmt_
+        try:
+            text = f % args if args else str(fmt_)
+        except Exception:
+            text = " ".join(map(str, (fmt_,) + args))
+        self.ctx.screen.append(text)
+
+    def printAt(self, x, y, *args):
+        if args and isinstance(args[0], bool):          # printAt(x, y, opak, fmt, ...)
+            args = args[1:]
+        if args:
+            self.print(*args)
+
+    def newLine(self):
+        pass
+
+    def _yok(self, *a, **k):
+        return None
+
+    setFont = setPenColor = setFillColor = setPenWidth = drawRectangle = drawCircle = drawLine = drawPixel = render = setOrigin = _yok
+
+    def row(self):
+        return len(self.ctx.screen)
+
+    def column(self):
+        return 1
+
+    nextRow = newLine
+
+    def clearScreen(self, *a):
+        self.ctx.screen.clear()
+
+    def setCursor(self, *a):
+        pass
+
+    def clearLine(self, *a):
+        pass
+
+
+class _Timer:
+    def __init__(self, ctx):
+        self.ctx, self.t0 = ctx, 0.0
+
+    def time(self, units=msec):
+        t = self.ctx.now() - self.t0
+        return t * 1000 if units == msec else t
+
+    def clear(self):
+        self.t0 = self.ctx.now()
+
+    def reset(self):
+        self.clear()
+
+    def value(self):
+        return self.ctx.now() - self.t0
+
+    def system(self):
+        return self.ctx.now() * 1000
+
+    def __call__(self, units=msec):
+        return self.time(units)
+
+
+class Brain:
+    def __init__(self, ctx):
+        self.ThreeWirePort = _Ports()
+        self.Screen = _Screen(ctx)
+        self.Timer = _Timer(ctx)
+        self.timer = self.Timer.time
+
+
+class _Stub:
+    """Otonomda etkisi olmayan nesneler (competition, controller)."""
+
+    def __init__(self, *a):
+        pass
+
+    def __getattr__(self, n):
+        return lambda *a, **k: None
+
+
+def namespace(ctx):
+    """C++ kodunun gördüğü adlar."""
+    ns = {k: v for k, v in globals().items() if isinstance(v, str) and not k.startswith("_")}
+    ns.update(PORTS)
+    ns.update(
+        motor=lambda port, *a: Motor(ctx, port, *a),
+        motor_group=lambda *m: MotorGroup(ctx, *m),
+        inertial=lambda port, *a: Inertial(ctx, port),
+        smartdrive=lambda *a: SmartDrive(ctx, *a),
+        digital_out=lambda port: DigitalOut(ctx, port),
+        pneumatics=lambda port: Pneumatics(ctx, port),
+        brain=lambda: Brain(ctx), competition=_Stub, controller=_Stub,
+        wait=lambda t, units=msec: Blocker((lambda end: lambda: ctx.now() >= end - 1e-9)(ctx.now() + _ms(t, units)), f"wait {t} {units}"),
+        vexcodeInit=lambda: None, printf=lambda *a: ctx.screen.append(str(a[0]) if a else ""),
+        fabs=abs, sqrt=math.sqrt, sin=math.sin, cos=math.cos, atan2=math.atan2, M_PI=math.pi,
+    )
+    return ns

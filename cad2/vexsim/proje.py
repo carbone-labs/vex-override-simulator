@@ -1,0 +1,149 @@
+"""Proje: bir klasör = proje.json + robotların kod dosyaları.
+
+proje.json:
+  ad, surum, oyun, sure_s,
+  robotlar: [ {robot, taraf, baslangic: {x, y, yon_derece}, on_yukleme, kod, dil, gorev} ]
+Koordinatlar metre; +x sahaya doğru (kırmızı sürücü kutusundan bakış), sağ = y < 0, yön 0° = +x, saat yönünün tersi +.
+"""
+import json
+import math
+import os
+
+import mujoco
+import numpy as np
+
+ROBOTLAR = ("assembly2", "axon")
+
+
+class Proje:
+    def __init__(self, klasor, veri):
+        self.klasor, self.veri = klasor, veri
+
+    # ------------------------------------------------------------ dosya
+    @classmethod
+    def ac(cls, klasor):
+        with open(os.path.join(klasor, "proje.json"), encoding="utf8") as f:
+            return cls(klasor, json.load(f))
+
+    def kaydet(self, kaynaklar=None, klasor=None):
+        """kaynaklar: {robot sırası: metin}. klasor verilirse 'farklı kaydet'."""
+        if klasor:
+            os.makedirs(klasor, exist_ok=True)
+            if kaynaklar is None:
+                kaynaklar = {i: self.kaynak(i) for i in range(len(self.robotlar))}
+            self.klasor = klasor
+        with open(os.path.join(self.klasor, "proje.json"), "w", encoding="utf8") as f:
+            json.dump(self.veri, f, ensure_ascii=False, indent=2)
+        for i, metin in (kaynaklar or {}).items():
+            with open(self.yol(i), "w", encoding="utf8", newline="\n") as f:
+                f.write(metin)
+
+    @property
+    def ad(self):
+        return self.veri.get("ad", os.path.basename(self.klasor))
+
+    @property
+    def robotlar(self):
+        return self.veri["robotlar"]
+
+    @property
+    def sure(self):
+        return float(self.veri.get("sure_s", 15))
+
+    def yol(self, i):
+        return os.path.join(self.klasor, self.robotlar[i]["kod"])
+
+    def kaynak(self, i):
+        with open(self.yol(i), encoding="utf8") as f:
+            return f.read()
+
+    def baslangic(self, i):
+        b = self.robotlar[i]["baslangic"]
+        return (float(b["x"]), float(b["y"]), math.radians(float(b["yon_derece"])))
+
+    def baslangic_ayarla(self, i, x, y, yaw):
+        self.robotlar[i]["baslangic"] = dict(x=round(float(x), 4), y=round(float(y), 4),
+                                            yon_derece=round(math.degrees(yaw), 2))
+
+    def baslangiclar(self, jitter=None, rng=None, duvar=None):
+        """Başlangıç pozları; jitter=(xy m, yön rad) verilirse yerleştirme hatası eklenir.
+        duvar[i] = 0/1: robot duvara yaslı; hata yalnız duvar boyunca (0: x ekseni, 1: y ekseni), yönde ve duvara dik hata yok
+        (takım robotu duvara dayar, duvar onu hizalar)."""
+        out = []
+        for i in range(len(self.robotlar)):
+            x, y, a = self.baslangic(i)
+            if jitter:
+                ex = rng.uniform(-1, 1) * jitter[0]
+                ey = rng.uniform(-1, 1) * jitter[0]
+                ea = rng.uniform(-1, 1) * jitter[1]
+                eksen = duvar[i] if duvar else None
+                if eksen == 0:
+                    ey = ea = 0.0
+                elif eksen == 1:
+                    ex = ea = 0.0
+                x, y, a = x + ex, y + ey, a + ea
+            out.append((x, y, a))
+        return out
+
+    # ------------------------------------------------------------ simülasyon
+    def mac(self, visual=True, jitter=None, rng=None):
+        from .game import Match
+        m = Match([r["robot"] for r in self.robotlar], self.baslangiclar(),
+                  preload=[bool(r.get("on_yukleme")) for r in self.robotlar], visual=visual, seconds=self.sure)
+        if jitter:
+            m.reset(self.baslangiclar(jitter, rng, [m.duvar_ekseni(i) for i in range(len(self.robotlar))]))
+        return m
+
+    def kosucu(self, mac, kaynaklar=None):
+        """Runner kur. kaynaklar verilmezse dosyalar okunur. Sözdizimi hatası CppError olarak yükselir."""
+        from .vexcode import Runner
+        kaynaklar = kaynaklar or {}
+        return Runner(mac, [(i, self.yol(i), kaynaklar.get(i)) for i in range(len(self.robotlar))])
+
+
+def yerlesim_kontrol(mac):
+    """Başlangıç konumu uyarıları (mac.reset(starts) sonrası, fizik adımı atılmadan).
+
+    Denetlenen: saha içinde olma, kendi yarı sahada olma (otonom çizgisi x+y <= 0), duvara / saha parçasına /
+    diğer robota girmeme ve kılavuzun başlangıç kuralı SG1 (18" kutu, kendi çeyreği, çeyrek başına bir robot,
+    duvara değme, goal/toggle/oyun parçasına değmeme).
+    """
+    m, d = mac.model, mac.data
+    mujoco.mj_forward(m, d)
+    uyarilar = []
+    from .game import WALL_FACE
+    for i, r in enumerate(mac.robots):
+        P = mac._corners(i)
+        if float(np.abs(P[:, :2]).max()) > WALL_FACE:
+            uyarilar.append((i, "saha dışına / duvara taşıyor"))
+        if float((P[:, 0] + P[:, 1]).max()) > mac.cfg.line_tolerance:
+            uyarilar.append((i, "otonom çizgisini geçiyor (rakip yarı saha)"))
+    n = d.ncon
+    goruldu = set()
+    for k in range(n):
+        c = d.contact[k]
+        if c.dist > -0.002:                      # 2 mm'den az girişim: değme sayılır, uyarı değil
+            continue
+        r1, r2 = mac.body_robot[m.geom_bodyid[c.geom1]], mac.body_robot[m.geom_bodyid[c.geom2]]
+        if r1 >= 0 and r2 >= 0 and r1 != r2:
+            key = (int(min(r1, r2)), "diğer robotun içine giriyor")
+        elif (r1 >= 0) ^ (r2 >= 0):
+            i, other = (int(r1), c.geom2) if r1 >= 0 else (int(r2), c.geom1)
+            if other == mac.floor:
+                continue
+            b = int(m.geom_bodyid[other])
+            nm = m.body(b).name if b else (m.geom(other).name or "sabit saha parçası")
+            if nm.startswith("pre"):
+                continue
+            key = (i, f"{'duvar' if nm.startswith('wall') else nm} ile iç içe")
+        else:
+            continue
+        if key not in goruldu:
+            goruldu.add(key)
+            uyarilar.append(key)
+    for i, t in mac.start_rules():                 # başlangıç kuralı SG1 (kılavuz)
+        key = (i, "SG1: " + t)
+        if key not in goruldu:
+            goruldu.add(key)
+            uyarilar.append(key)
+    return uyarilar

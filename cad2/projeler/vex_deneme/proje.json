@@ -1,0 +1,34 @@
+{
+  "ad": "Yeni otonom",
+  "surum": 1,
+  "oyun": "override",
+  "sure_s": 15,
+  "robotlar": [
+    {
+      "robot": "assembly2",
+      "taraf": "sağ",
+      "baslangic": {
+        "x": -1.535,
+        "y": -0.285,
+        "yon_derece": 0.0
+      },
+      "on_yukleme": false,
+      "kod": "assembly2_main.py",
+      "dil": "py",
+      "gorev": ""
+    },
+    {
+      "robot": "axon",
+      "taraf": "sol",
+      "baslangic": {
+        "x": -1.525,
+        "y": 0.15,
+        "yon_derece": 0.0
+      },
+      "on_yukleme": true,
+      "kod": "axon_main.py",
+      "dil": "py",
+      "gorev": ""
+    }
+  ]
+}

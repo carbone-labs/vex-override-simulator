@@ -1,0 +1,6 @@
+/mnt/amax2_drive/event/egg-4/kuzey/vex3d-train/venv/lib/python3.12/site-packages/sb3_contrib/trpo/trpo.py:154: UserWarning: You have specified a mini-batch size of 256, but because the `RolloutBuffer` is of size `n_steps * n_envs = 4088`, after every 15 untruncated mini-batches, there will be a truncated mini-batch of size 248
+We recommend using a `batch_size` that is a factor of `n_steps * n_envs`.
+Info: (n_steps=292 and n_envs=14)
+  warnings.warn(
+fizik: MuJoCo 3D | 14 ortam | 3,000,000 adım
+% 10    302,512 adım    509 sn | son 100 bölüm: awp=0.00  halves=4.00  goals_ok=2.00  points=35.00  violation=0.00  perimeter_touch=0.00  agent_pins_scored=1.00  toggles=1.00  tipped=0.00  return=19.76  tolerans=14mm

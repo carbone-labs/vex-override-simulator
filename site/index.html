@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>Synapse robot lab</title>
+<meta name="claude:search" content="A robotics autonomous lab for competition teams. A 3D field plays real simulation runs of trained reinforcement learning models on a CAD robot for VEX V5 Override. Teams can load their own robot CAD, compare training stages, change settings and build a training config. Slots for VEX IQ, FTC and FRC.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--ink:light-dark(#141414,#f3f3f3);--mut:light-dark(#5d5d5d,#a9a9a9);--line:light-dark(#dcdcdc,#333);--soft:light-dark(#f3f3f3,#1e1e1e);--red:#d21f3c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,Arial,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow-x:clip}
+header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:10px 20px}
+h1{font-size:26px;line-height:1.05;font-weight:800;font-stretch:112%;margin:0}
+header label{display:flex;gap:8px;align-items:center;margin-left:auto}
+header select{background:#fff;color:#141414;border-color:#fff}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
+#stage{position:relative;background:#26282b;min-height:420px;overflow:hidden}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#score{position:absolute;left:20px;top:16px;color:#fff;pointer-events:none;display:flex;gap:22px;align-items:flex-end}
+#score b{display:block;font-size:46px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+#score span{font-size:14px;color:#dcdcdc}
+#bar{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 20px;background:#17181ae6;color:#fff}
+#bar input{flex:1 1 160px}
+#load,#empty{position:absolute;inset:0;display:grid;place-content:center;gap:12px;background:#26282b;color:#fff;padding:24px;text-align:center}
+#empty{justify-items:center}#empty h2{font-size:34px;margin:0}#empty p{max-width:46ch;margin:0}#empty ul{text-align:left;margin:0;padding-left:20px}
+[hidden]{display:none!important}
+progress{width:min(320px,70vw);accent-color:var(--red)}
+aside{border-left:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
+nav button{border:0;border-radius:0;background:none;padding:0 4px;font-size:15px}
+nav button[aria-selected=true]{box-shadow:inset 0 -4px var(--red);font-weight:700}
+section{padding:20px;display:grid;gap:16px}
+section h2{margin:0;font-size:21px;line-height:1.2}
+p{margin:0}.m{color:var(--mut);font-size:14px}
+button,select,input[type=number]{font:inherit;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--soft);color:var(--ink);padding:0 14px}
+button{cursor:pointer}button.p{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+:focus-visible{outline:3px solid #2a8fe0;outline-offset:2px}
+input[type=range]{accent-color:var(--red);min-height:44px;width:100%}input[type=checkbox]{width:22px;height:22px;accent-color:var(--red)}
+.mod{display:grid;gap:8px}.mod button{height:auto;padding:12px 14px;text-align:left;display:grid;grid-template-columns:1fr auto;gap:0 12px;background:none}
+.mod button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.mod button[aria-pressed=true] .m{color:inherit;opacity:.8}
+.mod strong{font-size:17px}.mod b{font-size:24px;grid-row:span 2;align-self:center}
+.f{display:flex;justify-content:space-between;gap:12px;align-items:center}.f input[type=number]{width:120px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#drop{border:2px dashed var(--line);border-radius:8px;padding:22px;display:grid;gap:10px;justify-items:center;text-align:center}#drop.on{border-color:var(--red)}
+pre{margin:0;background:var(--soft);padding:12px;border-radius:6px;font-size:13px;overflow-x:auto}
+@media(max-width:860px){html,body{height:auto}main{grid-template-columns:minmax(0,1fr)}#stage{height:62vh}aside{border-left:0;overflow:visible}}
+</style></head><body>
+<header><h1>Synapse</h1><span data-t="tag"></span><label><span data-t="prog"></span><select id="prog"><option value="override">VEX V5 · Override</option><option value="iq">VEX IQ</option><option value="ftc">FTC</option><option value="frc">FRC</option></select></label></header>
+<main><div id="stage"><div id="score"><div><b id="pts">0</b><span data-t="pts"></span></div><div><b id="clk">0.0</b><span data-t="sec"></span></div><div><b id="tog">0/2</b><span>toggle</span></div></div>
+<div id="bar"><button id="play"></button><input id="seek" type="range" min="0" max="299" value="0" aria-label="Zaman"><select id="speed" aria-label="Hız"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+<div id="load"><p id="loadt">Yükleniyor</p><progress id="lp" max="1" value="0"></progress></div>
+<div id="empty" hidden><h2 id="eh"></h2><p data-t="ep"></p><ul><li data-t="e1"></li><li data-t="e2"></li><li data-t="e3"></li></ul><button class="p" id="back" data-t="back"></button></div></div>
+<aside><nav role="tablist"><button data-tab="models" data-t="t1" role="tab"></button><button data-tab="robot" data-t="t2" role="tab"></button><button data-tab="train" data-t="t3" role="tab"></button><button data-tab="set" data-t="t4" role="tab"></button></nav>
+<section id="models"><h2 data-t="mh"></h2><div class="mod" id="mods"></div>
+<div id="prow"><div class="f"><span data-t="stage"></span><b id="pv">%100</b></div><input id="pct" type="range" min="10" max="100" step="10" value="100" aria-label="Eğitim aşaması"></div>
+<div class="f"><span data-t="start"></span><div class="row" id="starts"></div></div><p id="res"></p><p class="m" data-t="real"></p></section>
+<section id="robot" hidden><h2 data-t="rh"></h2><div id="drop"><p data-t="drop"></p><button class="p" id="pick" data-t="pick"></button><input id="file" type="file" accept=".stl,.glb,.obj" hidden><p class="m" data-t="fmt"></p></div>
+<p id="cadmsg" role="status"></p><div id="cadopt" hidden><div class="f"><label for="unit" data-t="unit"></label><select id="unit"><option value="0.001">mm</option><option value="0.0254">inch</option><option value="0.01">cm</option><option value="1">m</option></select></div>
+<div class="row" style="margin-top:10px"><button data-r="x" data-t="rx"></button><button data-r="z" data-t="rz"></button><button id="undo" data-t="undo"></button></div></div><p class="m" data-t="rnote"></p></section>
+<section id="train" hidden><h2 data-t="th"></h2><p data-t="tp"></p><div id="form" style="display:grid;gap:10px"></div><div class="f"><label for="two_pins" data-t="two"></label><input id="two_pins" type="checkbox" checked></div>
+<pre id="json"></pre><button class="p" id="copy" data-t="copy"></button><p data-t="t5"></p><pre id="cmd">python train_trpo.py --env 3d --config robot.json --timesteps 3_000_000 --out runs/takim</pre><p class="m" data-t="tn"></p></section>
+<section id="set" hidden><h2 data-t="t4"></h2><div class="f"><label for="lang" data-t="lang"></label><select id="lang"><option value="tr">Türkçe</option><option value="en">English</option></select></div>
+<div class="f"><label for="ghost" data-t="ghost"></label><input id="ghost" type="checkbox" checked></div><div class="f"><label for="follow" data-t="follow"></label><input id="follow" type="checkbox"></div><div class="f"><label for="loop" data-t="loop"></label><input id="loop" type="checkbox" checked></div><div class="f"><label for="shadow" data-t="shadow"></label><input id="shadow" type="checkbox" checked></div><button id="cam" data-t="cam"></button></section></aside></main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/OBJLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>{
+const $=i=>document.getElementById(i),T={tr:{tag:'Robotun otonomu kendi öğrensin',prog:'Yarışma',pts:'puan',sec:'saniye',t1:'Modeller',t2:'Robot',t3:'Eğit',t4:'Ayarlar',mh:'Bir model seç, sahada izle',stage:'Eğitim aşaması',start:'Başlangıç',real:'Koşular MuJoCo simülasyonunda kaydedildi; gerçek robotta denenmedi.',rh:'Kendi robotunun CAD\'i',drop:'Dosyayı buraya bırak ya da seç',pick:'CAD seç',fmt:'STL, GLB veya OBJ. STEP dosyanı CAD programından bunlardan birine aktar.',unit:'Birim',rx:'Yatır 90°',rz:'Döndür 90°',undo:'Örnek robota dön',rnote:'Dosya tarayıcından çıkmaz. CAD yalnızca görünümü değiştirir: hareketler örnek robotla öğrenildi. Senin robotuna uygun model için Eğit sekmesini kullan.',th:'Robotuna göre eğitim ayarı',tp:'Ölçülerini gir, oluşan metni robot.json olarak kaydet.',two:'2 pin + 2 toggle hedefi',copy:'Ayarı kopyala',copied:'Kopyalandı',t5:'Synapse kodunun klasöründe çalıştır:',tn:'Eğitim bu sitede değil, kendi bilgisayarında çalışır. Gövde ölçüleri şimdilik örnek robotunkidir.',lang:'Dil',ghost:'Diğer başlangıçları saydam göster',follow:'Kamera robotu izlesin',loop:'Bitince başa sar',shadow:'Gölgeler',cam:'Kamerayı sıfırla',play:'Oynat',pause:'Duraklat',m:[['2 pin + 2 toggle','200 yeni başlangıçta 200 başarı'],['AWP, sıfırdan öğrenen','Elle yazılmış rota görmedi'],['Öğrenme süreci','Aşamaları kaydırarak izle'],['Elle yazılmış rota','Karşılaştırma için']],ep:'Bu yarışma için henüz eğitilmiş model yok. Yeri hazır; eklemek için gerekenler:',e1:'Saha ölçüleri ve parça konumları',e2:'Puanlama kuralları ve otonom süresi',e3:'Robotun CAD\'i ile hız, kütle ve mekanizma bilgileri',back:'Override\'a dön',ok:'CAD yüklendi',bad:'Dosya okunamadı. STL, GLB veya OBJ dene.',load:'Saha ve robot yükleniyor',fail:'Yüklenemedi. Sayfayı yenile.',f:['Motor hızı (dev/dk)','Dişli oranı','Teker yarıçapı (m)','İz genişliği (m)','Kaldırma hızı (m/s)','Kaldırma mesafesi (m)','Kafa dönüşü (rad/s)','Rulo hızı (m/s)']},
+en:{tag:'Let your robot learn its own autonomous',prog:'Program',pts:'points',sec:'seconds',t1:'Models',t2:'Robot',t3:'Train',t4:'Settings',mh:'Pick a model and watch it run',stage:'Training stage',start:'Start',real:'Runs were recorded in MuJoCo simulation and have not been tried on a real robot.',rh:'Your robot\'s CAD',drop:'Drop a file here or choose one',pick:'Choose CAD',fmt:'STL, GLB or OBJ. Export STEP files to one of these from your CAD program.',unit:'Units',rx:'Tip 90°',rz:'Turn 90°',undo:'Back to sample robot',rnote:'The file stays in your browser. CAD changes the look only: the moves were learned with the sample robot. Use the Train tab for a model that fits yours.',th:'Training settings for your robot',tp:'Enter your measurements and save the text as robot.json.',two:'2 pins + 2 toggles goal',copy:'Copy settings',copied:'Copied',t5:'Run in the Synapse code folder:',tn:'Training runs on your computer, not on this site. Body dimensions are still the sample robot\'s.',lang:'Language',ghost:'Show other starts as ghosts',follow:'Camera follows robot',loop:'Loop',shadow:'Shadows',cam:'Reset camera',play:'Play',pause:'Pause',m:[['2 pins + 2 toggles','200 successes in 200 new starts'],['AWP, learned from scratch','Never saw a hand-written route'],['Learning progress','Slide through the stages'],['Hand-written route','For comparison']],ep:'There is no trained model for this program yet. Its place is ready; adding one needs:',e1:'Field dimensions and element positions',e2:'Scoring rules and autonomous length',e3:'Robot CAD with speed, mass and mechanism data',back:'Back to Override',ok:'CAD loaded',bad:'Could not read the file. Try STL, GLB or OBJ.',load:'Loading field and robot',fail:'Could not load. Refresh the page.',f:['Motor speed (rpm)','Gear ratio','Wheel radius (m)','Track width (m)','Lift speed (m/s)','Lift travel (m)','Head rotation (rad/s)','Roller speed (m/s)']}};
+const K=['two','awp','p','ref'],S=['70','55','','70'],FK=['rpm','gear','wheel_r','track','lift_speed','lift_max','pitch_speed','roller_speed'],FV=[200,.75,.034925,.298,.35,.303,1.36,.31];
+let O={lang:'tr',ghost:true,follow:false,loop:true,shadow:true,speed:1};try{Object.assign(O,JSON.parse(localStorage.synapse||'{}'))}catch(e){}
+const keep=()=>{try{localStorage.synapse=JSON.stringify(O)}catch(e){}};
+let t=T[O.lang]||T.tr,mod=0,st=0,D=null,fr=0,run=true,R,scene,cam,ctl,bodies=[],ghosts=[],togs={},robotMeshes=[],cad=null,holder,cur=null,others=[];
+const key=()=>K[mod]=='p'?'p'+$('pct').value:K[mod];
+function text(){t=T[O.lang];document.documentElement.lang=O.lang;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);
+ $('mods').innerHTML=t.m.map((m,i)=>`<button data-m="${i}" aria-pressed="${i==mod}"><strong>${m[0]}</strong>${S[i]?`<b>${S[i]}</b>`:'<b></b>'}<span class="m">${m[1]}</span></button>`).join('');
+ FK.forEach((k,i)=>{const l=document.querySelector(`label[for=${k}]`);if(l)l.textContent=t.f[i]});$('play').textContent=run?t.pause:t.play;$('loadt').textContent=t.load;pickRun(false)}
+function pickRun(reset=true){$('prow').hidden=K[mod]!='p';$('pv').textContent='%'+$('pct').value;$('starts').innerHTML=[0,1,2].map(i=>`<button data-s="${i}" aria-pressed="${i==st}" style="${i==st?'background:var(--ink);color:var(--bg)':''}">${i+1}</button>`).join('');
+ document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==mod));if(!D)return;const rs=D.runs.filter(r=>r.k==key());cur=rs[st];others=rs.filter(r=>r!=cur);if(reset)fr=0;$('seek').max=cur.n-1;
+ $('res').textContent=`${cur.awp?'AWP ✓':'AWP ✗'}  ·  ${cur.pts} ${t.pts}  ·  ${cur.pins} pin  ·  ${cur.tog} toggle`}
+$('form').innerHTML=FK.map((k,i)=>`<div class="f"><label for="${k}"></label><input id="${k}" type="number" step="any" min="0" value="${FV[i]}"></div>`).join('');
+function cfg(){const o={};FK.forEach(k=>o[k]=+$(k).value);o.two_pins=$('two_pins').checked;$('json').textContent=JSON.stringify(o,null,1)}
+$('train').addEventListener('input',cfg);cfg();
+$('copy').onclick=()=>navigator.clipboard.writeText($('json').textContent).then(()=>{$('copy').textContent=t.copied;setTimeout(()=>$('copy').textContent=t.copy,1500)}).catch(()=>getSelection().selectAllChildren($('json')));
+function tab(n){for(const s of['models','robot','train','set'])$(s).hidden=s!=n;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab==n))}
+document.querySelector('nav').onclick=e=>e.target.dataset.tab&&tab(e.target.dataset.tab);
+$('mods').onclick=e=>{const b=e.target.closest('[data-m]');if(b){mod=+b.dataset.m;pickRun()}};
+$('starts').onclick=e=>{if(e.target.dataset.s){st=+e.target.dataset.s;pickRun()}};$('pct').oninput=()=>pickRun();
+$('play').onclick=()=>{if(cur&&fr>=cur.n-1)fr=0;run=!run;$('play').textContent=run?t.pause:t.play};$('seek').oninput=()=>{fr=+$('seek').value};
+$('speed').value=O.speed;$('speed').onchange=()=>{O.speed=+$('speed').value;keep()};
+for(const k of['ghost','follow','loop','shadow']){$(k).checked=O[k];$(k).onchange=()=>{O[k]=$(k).checked;keep();if(R)R.shadowMap.enabled=O.shadow,scene.traverse(o=>o.material&&(o.material.needsUpdate=true))}}
+$('lang').value=O.lang;$('lang').onchange=()=>{O.lang=$('lang').value;keep();text()};
+$('prog').onchange=()=>{const v=$('prog').value;$('empty').hidden=v=='override';$('eh').textContent=$('prog').selectedOptions[0].textContent};$('back').onclick=()=>{$('prog').value='override';$('empty').hidden=true};
+text();tab('models');
+async function bytes(u,cb){const r=await fetch(u);if(!r.ok)throw Error(u);const rd=r.body.getReader(),c=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;c.push(value);n+=value.length;cb(value.length)}const o=new Uint8Array(n);n=0;for(const x of c){o.set(x,n);n+=x.length}return o.buffer}
+const home=()=>{cam.position.set(-3.1,-3.5,2.9);ctl.target.set(-.55,-.65,0);ctl.update()};
+function build(sc,mb){scene=new THREE.Scene();scene.background=new THREE.Color('#26282b');cam=new THREE.PerspectiveCamera(38,1,.05,40);cam.up.set(0,0,1);
+ R=new THREE.WebGLRenderer({antialias:true});R.outputEncoding=THREE.sRGBEncoding;R.shadowMap.enabled=O.shadow;R.shadowMap.type=THREE.PCFSoftShadowMap;$('stage').prepend(R.domElement);ctl=new THREE.OrbitControls(cam,R.domElement);ctl.maxPolarAngle=1.5;ctl.minDistance=.6;ctl.maxDistance=9;home();
+ scene.add(new THREE.HemisphereLight('#fff','#555',.75));const L=new THREE.DirectionalLight('#fff',.85);L.position.set(-2,-3,5);L.castShadow=true;L.shadow.mapSize.set(2048,2048);Object.assign(L.shadow.camera,{left:-2.7,right:2.7,top:2.7,bottom:-2.7,far:12});L.shadow.bias=-.0006;scene.add(L);
+ const fl=new THREE.Mesh(new THREE.PlaneGeometry(3.6,3.6),new THREE.MeshStandardMaterial({color:'#5c6066',roughness:1}));fl.receiveShadow=true;scene.add(fl);
+ const geo={};for(const[k,m]of Object.entries(sc.meshes)){const q=new Int16Array(mb,m.v[0],m.v[1]*3),p=new Float32Array(q.length);for(let i=0;i<q.length;i++)p[i]=q[i]*m.s;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setIndex(new THREE.BufferAttribute(new(m.f[2]==16?Uint16Array:Uint32Array)(mb,m.f[0],m.f[1]),1));geo[k]=g}
+ bodies=sc.bodies.map(()=>{const g=new THREE.Group();scene.add(g);return g});
+ const gm=new THREE.MeshStandardMaterial({color:'#b9c6d6',transparent:true,opacity:.13,depthWrite:false,flatShading:true});ghosts=[0,1].map(()=>sc.bodies.map(()=>{const g=new THREE.Group();scene.add(g);return g}));
+ for(const g of sc.geoms){let x;if(g.t==7)x=geo[g.m];else if(g.t==6)x=new THREE.BoxGeometry(...g.z.map(v=>2*v));else if(g.t==5)x=new THREE.CylinderGeometry(g.z[0],g.z[0],2*g.z[1],24).rotateX(Math.PI/2);else continue;
+  const put=(mat,par)=>{const o=new THREE.Mesh(x,mat);o.position.set(...g.p);o.quaternion.set(g.q[1],g.q[2],g.q[3],g.q[0]);par.add(o);return o};
+  const c=new THREE.Color(g.c[0],g.c[1],g.c[2]).convertSRGBToLinear(),o=put(new THREE.MeshStandardMaterial({color:c,roughness:.65,metalness:.05,flatShading:true,side:THREE.DoubleSide,transparent:g.c[3]<1,opacity:g.c[3]}),g.b<0?scene:bodies[g.b]);o.castShadow=g.c[3]==1&&g.p[2]>-9;o.receiveShadow=true;
+  if(g.g)togs[g.g]=o;if(g.r){robotMeshes.push(o);ghosts.forEach(G=>put(gm,G[g.b]))}}
+ holder=new THREE.Group();bodies[sc.bodies.indexOf('robot')].add(holder)}
+const A=new THREE.Quaternion,B=new THREE.Quaternion,TC=['#0089e3','#ffc912','#e31c40'].map(c=>new THREE.Color(c));
+function pose(r,f,G){const nb=D.bodies.length,F=D.F,i=Math.min(r.n-1,Math.floor(f)),j=Math.min(r.n-1,i+1),u=f-i,a=r.o/2+i*nb*7,b=r.o/2+j*nb*7;for(let k=0;k<nb;k++){const g=G[k];if(!g.children.length)continue;const p=a+k*7,q=b+k*7,l=n=>(F[p+n]+(F[q+n]-F[p+n])*u)/8000;g.position.set(l(0),l(1),l(2));A.set(F[p+4],F[p+5],F[p+6],F[p+3]).normalize();B.set(F[q+4],F[q+5],F[q+6],F[q+3]).normalize();g.quaternion.copy(A.slerp(B,u))}}
+let last=0,lx=null;function loop(now){requestAnimationFrame(loop);const dt=Math.min(.1,(now-last)/1000);last=now;if(!cur)return;
+ const w=$('stage').clientWidth,h=$('stage').clientHeight,s=R.getSize(new THREE.Vector2);if(s.x!=w||s.y!=h){R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?52:38;cam.updateProjectionMatrix()}
+ if(run){fr+=dt*D.fps*O.speed;if(fr>=cur.n-1){if(O.loop&&fr>cur.n+20)fr=0;else if(!O.loop){fr=cur.n-1;run=false;$('play').textContent=t.play}}}
+ const f=Math.min(fr,cur.n-1);pose(cur,f,bodies);ghosts.forEach((G,i)=>{const on=O.ghost&&others[i]&&!cad;G.forEach(g=>g.visible=on);if(on)pose(others[i],f,G)});
+ const z=cur.s[Math.min(cur.s.length-1,Math.floor(f/10))];$('pts').textContent=f>=cur.n-2?cur.pts:z[0];$('clk').textContent=(f/D.fps).toFixed(1);$('tog').textContent=[z[1],z[2]].filter(v=>v==2).length+'/2';['left','bottom','right','top'].forEach((n,i)=>togs[n]&&togs[n].material.color.copy(TC[z[i+1]]).convertSRGBToLinear());
+ if(document.activeElement!=$('seek')||run)$('seek').value=f;
+ const p=bodies[D.bodies.indexOf('robot')].position;if(O.follow&&lx){const d=p.clone().sub(lx);if(d.length()<.5){cam.position.add(d);ctl.target.add(d)}}lx=p.clone();ctl.update();R.render(scene,cam)}
+function fit(){if(!cad)return;const s=+$('unit').value;cad.scale.setScalar(s);cad.position.set(0,0,0);cad.updateMatrixWorld(true);const keepM=holder.parent;keepM.remove(holder);holder.position.set(0,0,0);holder.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(holder),c=b.getCenter(new THREE.Vector3),z=b.getSize(new THREE.Vector3);holder.position.set(-c.x,-c.y,-b.min.z-.2137);keepM.add(holder);$('cadmsg').textContent=`${t.ok}: ${z.toArray().map(v=>(v*100).toFixed(1)).join(' × ')} cm`}
+async function load(file){try{const n=file.name.toLowerCase(),buf=await file.arrayBuffer();let o;const mat=new THREE.MeshStandardMaterial({color:'#b5bec8',roughness:.6,flatShading:true,side:THREE.DoubleSide});
+ if(n.endsWith('.stl'))o=new THREE.Mesh(new THREE.STLLoader().parse(buf),mat);else if(n.endsWith('.obj')){o=new THREE.OBJLoader().parse(new TextDecoder().decode(buf));o.traverse(m=>m.isMesh&&(m.material=mat))}else if(n.endsWith('.glb')){o=(await new Promise((y,x)=>new THREE.GLTFLoader().parse(buf,'',y,x))).scene;}else throw 0;
+ const z=new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3),m=Math.max(z.x,z.y,z.z);if(!(m>0))throw 0;$('unit').value=m>60?'0.001':m>5?'0.0254':'1';holder.clear();holder.rotation.set(n.endsWith('.glb')?Math.PI/2:0,0,0);cad=o;o.traverse(m=>m.isMesh&&(m.castShadow=true));holder.add(o);robotMeshes.forEach(x=>x.visible=false);$('cadopt').hidden=false;fit()}catch(e){$('cadmsg').textContent=t.bad}}
+$('pick').onclick=()=>$('file').click();$('file').onchange=()=>$('file').files[0]&&load($('file').files[0]);$('unit').onchange=fit;
+for(const e of['dragover','dragleave','drop'])$('drop').addEventListener(e,v=>{v.preventDefault();$('drop').classList.toggle('on',e=='dragover');if(e=='drop'&&v.dataTransfer.files[0])load(v.dataTransfer.files[0])});
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{holder.rotateOnWorldAxis(new THREE.Vector3(b.dataset.r=='x'?1:0,0,b.dataset.r=='z'?1:0),Math.PI/2);fit()});
+$('undo').onclick=()=>{holder.clear();cad=null;robotMeshes.forEach(x=>x.visible=true);$('cadopt').hidden=true;$('cadmsg').textContent=''};$('cam').onclick=()=>R&&home();
+(async()=>{try{const sc=await(await fetch('scene.json')).json();let got=0;const cb=n=>{got+=n;$('lp').value=got/sc.size};const[mb,rb]=await Promise.all([bytes('mesh.bin',cb),bytes('runs.bin',cb)]);build(sc,mb);D=sc;D.F=new Int16Array(rb);pickRun();$('load').hidden=true;requestAnimationFrame(loop)}catch(e){$('loadt').textContent=t.fail;console.error(e)}})()
+}</script></body></html>

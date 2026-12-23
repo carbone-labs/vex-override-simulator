@@ -1,0 +1,66 @@
+{
+ "A": {
+  "nominal": {
+   "awp": true,
+   "yarim": 6,
+   "goal": 3,
+   "puan": 55,
+   "toggle": {
+    "left": 1,
+    "bottom": 1
+   },
+   "neden": [],
+   "robot_robot_temas_s": 0.0,
+   "pin": {
+    "axon": "seated"
+   },
+   "temas": {
+    "axon: duvar": 0.45,
+    "assembly2: duvar": 6.72,
+    "axon: pre1": 8.03
+   }
+  },
+  "awp_orani": 0.95,
+  "deneme": 20,
+  "hatalar": [
+   [
+    "yarım 4/6"
+   ]
+  ]
+ },
+ "B": {
+  "nominal": {
+   "awp": true,
+   "yarim": 6,
+   "goal": 3,
+   "puan": 55,
+   "toggle": {
+    "left": 1,
+    "bottom": 1
+   },
+   "neden": [],
+   "robot_robot_temas_s": 0.0,
+   "pin": {
+    "axon": "seated"
+   },
+   "temas": {
+    "assembly2: duvar": 0.33,
+    "axon: duvar": 6.54,
+    "axon: pre1": 12.04
+   }
+  },
+  "awp_orani": 0.85,
+  "deneme": 20,
+  "hatalar": [
+   [
+    "yarım 4/6"
+   ],
+   [
+    "yarım 4/6"
+   ],
+   [
+    "yarım 4/6"
+   ]
+  ]
+ }
+}

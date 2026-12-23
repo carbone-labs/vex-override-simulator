@@ -1,0 +1,6 @@
+# Sanal ortamlar (cad2/README.md: gereksinimler.txt ile yeniden kurulur)
+.venv/
+__pycache__/
+*.pyc
+# Uzak eğitim sunucusunun adresi
+pkg/server.json

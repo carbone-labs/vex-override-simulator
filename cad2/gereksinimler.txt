@@ -1,0 +1,7 @@
+PySide6
+mujoco==3.17.0
+numpy
+pillow
+imageio-ffmpeg
+fast-simplification
+cadquery-ocp==8.0.1.1.0

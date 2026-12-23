@@ -1,0 +1,225 @@
+{
+ "assembly2": {
+  "denge_kol_asagi": {
+   "dik": 1.0,
+   "z_oynama_mm": 0.0,
+   "hiz_ort": 0.00061,
+   "teker_gomulme_mm": 0.23,
+   "govde_temas_mm": 0.0,
+   "gercek_zaman_kati": 7.3
+  },
+  "kaldirma": [
+   {
+    "hedef": -0.22,
+    "ulasilan": -0.22,
+    "sure_s": 0.3,
+    "tasiyici_z": 0.115,
+    "zincir_sapma_derece": 0.48,
+    "dik": 1.0
+   },
+   {
+    "hedef": 0.5,
+    "ulasilan": 0.493,
+    "sure_s": 0.33,
+    "tasiyici_z": 0.324,
+    "zincir_sapma_derece": 0.455,
+    "dik": 1.0
+   },
+   {
+    "hedef": 1.0,
+    "ulasilan": 0.994,
+    "sure_s": 0.3,
+    "tasiyici_z": 0.487,
+    "zincir_sapma_derece": 0.61,
+    "dik": 1.0
+   },
+   {
+    "hedef": 1.7,
+    "ulasilan": 1.697,
+    "sure_s": 0.31,
+    "tasiyici_z": 0.654,
+    "zincir_sapma_derece": 1.315,
+    "dik": 1.0
+   }
+  ],
+  "kiskac": [
+   {
+    "durum": "kapali (baslangic)",
+    "aci": -0.351
+   },
+   {
+    "durum": "acildi",
+    "aci": 0.701,
+    "sol_cene": 0.701,
+    "strok_s": 0.138
+   },
+   {
+    "durum": "kapandi",
+    "aci": -0.351,
+    "strok_s": 0.16,
+    "atis": 2
+   }
+  ],
+  "kiskac_sikma": {
+   "aci": 0.139,
+   "alt_sinir": -0.35,
+   "temas_kuvveti_N": 17.0,
+   "girisim_mm": 0.17
+  },
+  "denge_kol_yukari": {
+   "dik": 1.0,
+   "z_oynama_mm": 0.0,
+   "hiz_ort": 0.00067,
+   "teker_gomulme_mm": 0.22,
+   "govde_temas_mm": 0.0,
+   "gercek_zaman_kati": 5.21
+  },
+  "ileri": {
+   "v_son": 0.731,
+   "donus_son": -0.0,
+   "yol": 0.84,
+   "yaw_degisim": 0.0,
+   "dik_min": 0.9935
+  },
+  "ileri_fren": {
+   "v_son": -0.0,
+   "donus_son": 0.0,
+   "yol": 0.038,
+   "yaw_degisim": -0.0,
+   "dik_min": 1.0
+  },
+  "geri": {
+   "v_son": -0.731,
+   "donus_son": -0.0,
+   "yol": 0.575,
+   "yaw_degisim": -0.0,
+   "dik_min": 1.0
+  },
+  "yerinde_donus_sol": {
+   "v_son": -0.009,
+   "donus_son": 3.877,
+   "yol": 0.008,
+   "yaw_degisim": 102.3,
+   "dik_min": 1.0
+  },
+  "yerinde_donus_sag": {
+   "v_son": -0.006,
+   "donus_son": -3.877,
+   "yol": 0.003,
+   "yaw_degisim": -102.3,
+   "dik_min": 1.0
+  },
+  "kavis_sag": {
+   "v_son": 0.511,
+   "donus_son": -1.165,
+   "yol": 0.47,
+   "yaw_degisim": -62.2,
+   "dik_min": 0.9992
+  },
+  "kol_yukari_ileri": {
+   "v_son": 0.736,
+   "donus_son": 0.0,
+   "yol": 0.692,
+   "yaw_degisim": 0.0,
+   "dik_min": 0.9733
+  },
+  "kol_yukari_ani_fren": {
+   "v_son": 0.005,
+   "donus_son": -0.0,
+   "yol": 0.031,
+   "yaw_degisim": -0.0,
+   "dik_min": 0.9591
+  }
+ },
+ "temas": {
+  "duvar": {
+   "x": 1.663,
+   "duvar_ic_yuz": 1.788,
+   "dik": 0.997,
+   "govde_temas_mm": 0.0008052477272379203
+  },
+  "iki_robot": {
+   "a2_x": -0.729,
+   "axon_x": -1.061,
+   "en_derin_girisim_mm": 0.94,
+   "a2_dik": 1.0,
+   "axon_dik": 1.0
+  },
+  "parca_itme": {
+   "hareket_eden_parca": 2,
+   "en_cok_m": 0.663,
+   "dik": 1.0
+  }
+ },
+ "axon": {
+  "denge": {
+   "dik": 1.0,
+   "z_oynama_mm": 0.0,
+   "hiz_ort": 0.0,
+   "teker_gomulme_mm": 0.17,
+   "govde_temas_mm": 0.0,
+   "gercek_zaman_kati": 9.0
+  },
+  "ileri": {
+   "v_son": 0.549,
+   "donus_son": 0.0,
+   "yol": 0.626,
+   "yaw_degisim": -0.5,
+   "dik_min": 1.0
+  },
+  "ileri_fren": {
+   "v_son": -0.0,
+   "donus_son": -0.0,
+   "yol": 0.032,
+   "yaw_degisim": 0.5,
+   "dik_min": 1.0
+  },
+  "geri": {
+   "v_son": -0.549,
+   "donus_son": -0.0,
+   "yol": 0.417,
+   "yaw_degisim": 2.1,
+   "dik_min": 1.0
+  },
+  "yerinde_donus_sol": {
+   "v_son": 0.008,
+   "donus_son": 3.732,
+   "yol": 0.05,
+   "yaw_degisim": 94.5,
+   "dik_min": 1.0
+  },
+  "yerinde_donus_sag": {
+   "v_son": -0.015,
+   "donus_son": -3.734,
+   "yol": 0.051,
+   "yaw_degisim": -94.6,
+   "dik_min": 1.0
+  },
+  "kavis_sag": {
+   "v_son": 0.38,
+   "donus_son": -1.122,
+   "yol": 0.349,
+   "yaw_degisim": -59.3,
+   "dik_min": 1.0
+  },
+  "kol_yukari_ileri": {
+   "v_son": 0.549,
+   "donus_son": 0.0,
+   "yol": 0.516,
+   "yaw_degisim": -0.5,
+   "dik_min": 1.0
+  },
+  "kol_yukari_ani_fren": {
+   "v_son": -0.0,
+   "donus_son": -0.0,
+   "yol": 0.032,
+   "yaw_degisim": 0.5,
+   "dik_min": 1.0
+  },
+  "mekanizma": {
+   "lift": 0.292,
+   "pitch": 1.492,
+   "dik": 1.0
+  }
+ }
+}

@@ -1,0 +1,16 @@
+/mnt/amax2_drive/event/egg-4/kuzey/vex3d-train/venv/lib/python3.12/site-packages/sb3_contrib/trpo/trpo.py:154: UserWarning: You have specified a mini-batch size of 256, but because the `RolloutBuffer` is of size `n_steps * n_envs = 4095`, after every 15 untruncated mini-batches, there will be a truncated mini-batch of size 255
+We recommend using a `batch_size` that is a factor of `n_steps * n_envs`.
+Info: (n_steps=315 and n_envs=13)
+  warnings.warn(
+fizik: MuJoCo 3D | 13 ortam | 1,000,000 adım
+% 10    102,375 adım    177 sn | son 100 bölüm: awp=0.00  halves=2.14  goals_ok=1.07  points=21.05  violation=0.01  perimeter_touch=0.06  agent_pins_scored=0.07  toggles=1.00  tipped=0.00  return=18.77  tolerans=60mm
+% 20    200,655 adım    348 sn | son 100 bölüm: awp=0.00  halves=2.68  goals_ok=1.34  points=25.10  violation=0.00  perimeter_touch=0.00  agent_pins_scored=0.34  toggles=1.00  tipped=0.00  return=21.12  tolerans=42mm
+% 30    303,030 adım    532 sn | son 100 bölüm: awp=0.00  halves=2.76  goals_ok=1.38  points=25.70  violation=0.00  perimeter_touch=0.00  agent_pins_scored=0.38  toggles=1.00  tipped=0.00  return=21.41  tolerans=40mm
+% 40    401,310 adım    704 sn | son 100 bölüm: awp=0.00  halves=3.62  goals_ok=1.81  points=32.15  violation=0.00  perimeter_touch=0.00  agent_pins_scored=0.81  toggles=1.00  tipped=0.00  return=24.62  tolerans=22mm
+% 50    503,685 adım    885 sn | son 100 bölüm: awp=0.00  halves=3.98  goals_ok=1.99  points=34.85  violation=0.00  perimeter_touch=0.00  agent_pins_scored=0.99  toggles=1.00  tipped=0.00  return=26.18  tolerans=14mm
+% 60    601,965 adım   1058 sn | son 100 bölüm: awp=0.00  halves=4.00  goals_ok=2.00  points=35.00  violation=0.00  perimeter_touch=0.00  agent_pins_scored=1.00  toggles=1.00  tipped=0.00  return=26.68  tolerans=14mm
+% 70    700,245 adım   1232 sn | son 100 bölüm: awp=0.00  halves=4.00  goals_ok=2.00  points=35.00  violation=0.00  perimeter_touch=0.00  agent_pins_scored=1.00  toggles=1.00  tipped=0.00  return=26.94  tolerans=14mm
+% 80    802,620 adım   1417 sn | son 100 bölüm: awp=0.00  halves=4.00  goals_ok=2.00  points=35.00  violation=0.00  perimeter_touch=0.00  agent_pins_scored=1.00  toggles=1.00  tipped=0.00  return=27.09  tolerans=14mm
+% 90    900,900 adım   1594 sn | son 100 bölüm: awp=0.00  halves=4.00  goals_ok=2.00  points=35.00  violation=0.00  perimeter_touch=0.00  agent_pins_scored=1.00  toggles=1.00  tipped=0.00  return=27.16  tolerans=14mm
+%100  1,003,275 adım   1780 sn | son 100 bölüm: awp=0.00  halves=4.00  goals_ok=2.00  points=35.00  violation=0.00  perimeter_touch=0.00  agent_pins_scored=1.00  toggles=1.00  tipped=0.00  return=27.28  tolerans=14mm
+saved to runs/a_duz

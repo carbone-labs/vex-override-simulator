@@ -1,0 +1,12 @@
+/mnt/amax2_drive/event/egg-4/kuzey/vex3d-train/venv/lib/python3.12/site-packages/sb3_contrib/trpo/trpo.py:154: UserWarning: You have specified a mini-batch size of 256, but because the `RolloutBuffer` is of size `n_steps * n_envs = 4095`, after every 15 untruncated mini-batches, there will be a truncated mini-batch of size 255
+We recommend using a `batch_size` that is a factor of `n_steps * n_envs`.
+Info: (n_steps=315 and n_envs=13)
+  warnings.warn(
+fizik: MuJoCo 3D | 13 ortam | 1,000,000 adım
+% 10    102,375 adım    368 sn | son 100 bölüm: awp=0.00  halves=1.79  goals_ok=0.86  points=17.55  violation=0.00  perimeter_touch=0.04  agent_pins_scored=0.07  toggles=0.86  tipped=0.00  return=17.04  tolerans=60mm
+% 20    200,655 adım    687 sn | son 100 bölüm: awp=0.00  halves=2.72  goals_ok=1.32  points=24.75  violation=0.00  perimeter_touch=0.00  agent_pins_scored=0.49  toggles=0.91  tipped=0.00  return=20.70  tolerans=44mm
+% 30    303,030 adım    963 sn | son 100 bölüm: awp=0.00  halves=2.87  goals_ok=1.43  points=26.50  violation=0.00  perimeter_touch=0.01  agent_pins_scored=0.44  toggles=1.00  tipped=0.00  return=23.05  tolerans=42mm
+% 40    401,310 adım   1194 sn | son 100 bölüm: awp=0.00  halves=2.00  goals_ok=1.00  points=20.00  violation=0.00  perimeter_touch=0.00  agent_pins_scored=0.00  toggles=1.00  tipped=0.00  return=19.00  tolerans=40mm
+% 50    503,685 adım   1396 sn | son 100 bölüm: awp=0.00  halves=2.94  goals_ok=1.47  points=26.90  violation=0.00  perimeter_touch=0.00  agent_pins_scored=0.50  toggles=0.97  tipped=0.00  return=22.98  tolerans=40mm
+% 60    601,965 adım   1577 sn | son 100 bölüm: awp=0.20  halves=3.48  goals_ok=1.74  points=32.15  violation=0.00  perimeter_touch=0.02  agent_pins_scored=0.53  toggles=1.21  tipped=0.00  return=28.70  tolerans=24mm
+% 70    700,245 adım   1755 sn | son 100 bölüm: awp=0.02  halves=3.40  goals_ok=1.70  points=30.70  violation=0.00  perimeter_touch=0.02  agent_pins_scored=0.66  toggles=1.04  tipped=0.00  return=25.08  tolerans=18mm

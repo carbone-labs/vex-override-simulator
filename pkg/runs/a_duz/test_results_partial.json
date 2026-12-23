@@ -1,0 +1,24 @@
+{
+ "sampled": {
+  "10": {
+   "awp": 0.0,
+   "points": 20.0,
+   "halves": 2.0,
+   "goals": 1.0,
+   "violation": 0.0,
+   "wall": 0.0,
+   "episodes": 15
+  }
+ },
+ "deterministic": {
+  "10": {
+   "awp": 0.0,
+   "points": 20.0,
+   "halves": 2.0,
+   "goals": 1.0,
+   "violation": 0.0,
+   "wall": 0.0,
+   "episodes": 15
+  }
+ }
+}

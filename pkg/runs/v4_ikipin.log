@@ -1,0 +1,2 @@
+fizik: MuJoCo 3D | 20 ortam | 4,000,000 adım
+% 10    400,000 adım    611 sn | son 100 bölüm: awp=0.76  halves=7.19  goals_ok=3.52  points=62.35  violation=0.02  perimeter_touch=0.00  agent_pins_scored=1.91  toggles=1.76  tipped=0.00  return=81.18  tolerans=14mm
