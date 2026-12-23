@@ -19,7 +19,7 @@
 | Parçaların katılığı | Robotlar parçaların içinden geçmez (23 Aralık) | Yığın ve goal'ler katı; istisna yalnız kavrama/bırakma anında kıskaç bölgesi, Assembly 2'de o goal |
 | Kılavuz sürümü | v2.1 kalsın; gerekirse sonra güncellenir | — |
 | Orta goal ve AWP | Karar bekliyor | Şimdilik sayılmıyor |
-| Etkinlik türü (6/2 veya 7/3) | Karar bekliyor | Şimdilik 6 yarım / 2 goal |
+| Etkinlik türü (6/2 veya 7/3) | Projede seçilsin, varsayılan 6/2 (23 Aralık) | Henüz yapılmadı: şimdilik hep 6 yarım / 2 goal |
 
 **Sonuç (23 Aralık güncellemesi):** Yığın (bardak + pin) taşıma kuralları kararlaştırıldı ve AWP alınabiliyor: `otonom/senaryo_AWP_assembly2_sag_axon_sol` (60 puan, 6 yarım, 2 goal). A ve B senaryoları yığın taşımaz, 30 puan alır.
 
