@@ -159,8 +159,9 @@ def video(klasor, veri, kaynaklar, yol, starts=None, fps=30):
 
 
 def durum_yazisi(mac):
+    from uygulama.adlar import YER
     h, g = mac.awp_counts()
-    tg = " ".join(f"{n}:{'KIRMIZI' if mac.toggles[n] == 1 else 'nötr'}" for n in ("left", "bottom"))
+    tg = " ".join(f"{YER[n]}:{'KIRMIZI' if mac.toggles[n] == 1 else 'nötr'}" for n in ("left", "bottom"))
     s = f"t = {mac.t:5.2f} / {mac.seconds:.0f} s  |  toggle {tg}  |  yarım {h}/{mac.cfg.awp_halves}, goal {g}/{mac.cfg.awp_goals}  |  puan {mac.points()}"
     if mac.result:
         s += "  |  " + ("AWP KAZANILDI" if mac.result["awp"] else "AWP YOK: " + "; ".join(mac.result["neden"]))

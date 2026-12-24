@@ -6,6 +6,6 @@ __pycache__/
 pkg/server.json
 # Takım kayıtları yalnız bu bilgisayarda durur
 cad2/takimlar/
-# Uygulamadan kaydedilen videolar (hazır videolar otonom/video/ içinde)
+# Uygulamadan kaydedilen videolar (tanıtım videosu cad2/belgeler/tanitim/ içinde)
 cad2/otonom/senaryo_*/*.mp4
 cad2/projeler/**/*.mp4

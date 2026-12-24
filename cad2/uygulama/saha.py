@@ -7,11 +7,14 @@ import math
 
 import mujoco
 import numpy as np
-from PySide6.QtCore import QPointF, Qt, QTimer, Signal
-from PySide6.QtGui import QImage, QPainter, QColor, QFont
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
-from uygulama.isci import KAMERA
+from uygulama import tema
+from uygulama.dil import C, sayi
+
+KAMERALAR = {"Genel": (4.95, 0.0, -55.0), "Üstten": (5.0, 0.0, -89.0), "Kırmızı taraf": (4.4, 45.0, -38.0), "Mavi taraf": (4.4, 225.0, -38.0)}
 
 
 class Cizici:
@@ -72,23 +75,58 @@ class SahaView(QWidget):
         self.img = None
         self.cam = mujoco.MjvCamera()
         self.opt = mujoco.MjvOption()
+        self.kamera_adi = "Genel"
         self.kamera_sifirla()
         self.yerlesim = False
         self.golge = False            # gölge + yansıma: tümleşik GPU'da kareyi ~4 kat yavaşlatır
         self.drag = None              # ("orbit"|"pan"|"robot", ...)
         self.ust_yazi = ""
         self.uyarilar = []
+        self.son_olay = None          # (yazı, metin, renk): sahanın altındaki olay şeridi
+        self.adlar_acik = True
+        self.gecmis = None            # geri sarılan kare: (qpos, [robot pozu]); None = canlı
+        self._gdata = None
         self.etiketler = None         # fonksiyon -> [(dünya konumu, yazı, renk)]; robotların üstündeki adlar
 
     # ------------------------------------------------------------ kurulum
     def kamera_sifirla(self):
         self.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-        self.cam.lookat[:] = KAMERA["lookat"]
-        self.cam.distance, self.cam.azimuth, self.cam.elevation = KAMERA["distance"], KAMERA["azimuth"], KAMERA["elevation"]
-        self.update()
+        self.kamera(self.kamera_adi)
+
+    def kamera(self, ad):
+        """KAMERALAR'dan hazır bir bakış."""
+        self.kamera_adi = ad
+        self.cam.lookat[:] = (0, 0, 0)
+        self.cam.distance, self.cam.azimuth, self.cam.elevation = KAMERALAR[ad]
+        self.ciz()
+
+    def goster(self, kare=None):
+        """Kayıttaki bir kareyi göster (simülasyonun verisine dokunulmaz); None: canlı görüntü."""
+        self.gecmis = None if kare is None else (kare["qpos"], kare["poz"])
+        self.ciz()
+
+    def poz(self, i):
+        """Ekranda görünen robot pozu: ((x, y, z), yön)."""
+        if self.gecmis is not None:
+            return self.gecmis[1][i]
+        p, y = self.mac.robots[i].pose()
+        return p, y
+
+    def _veri(self):
+        if self.gecmis is None:
+            return self.mac.data
+        m = self.mac.model
+        if self._gdata is None:
+            self._gdata = mujoco.MjData(m)
+        d = self._gdata
+        d.qpos[:] = self.gecmis[0]
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_comPos(m, d)
+        mujoco.mj_camlight(m, d)
+        return d
 
     def mac_ayarla(self, mac):
-        self.mac = mac
+        self.mac, self.gecmis, self._gdata = mac, None, None
         self._yeni_renderer()
 
     def _hedef_boyut(self):
@@ -119,7 +157,7 @@ class SahaView(QWidget):
         if self.ren is None or self.mac is None:
             return
         w, h = self._hedef_boyut()
-        a = self.ren.ciz(self.mac.data, self.cam, self.opt, w, h, self.golge)
+        a = self.ren.ciz(self._veri(), self.cam, self.opt, w, h, self.golge)
         self.img = QImage(np.ascontiguousarray(a).data, w, h, 3 * w, QImage.Format_RGB888).copy()
         self.update()
 
@@ -129,31 +167,43 @@ class SahaView(QWidget):
         if self.img is not None:
             p.setRenderHint(QPainter.SmoothPixmapTransform)
             p.drawImage(self.rect(), self.img)
-        p.setFont(QFont("Consolas", 11, QFont.Bold))
-        if self.ust_yazi:
-            p.fillRect(0, 0, self.width(), 26, QColor(0, 0, 0, 170))
-            p.setPen(QColor("white"))
-            p.drawText(8, 18, self.ust_yazi)
-        for konum, yazi, renk in (self.etiketler() if self.etiketler and self.img is not None else ()):
+        p.setFont(tema.baslik(14))
+        fm = p.fontMetrics()
+
+        def kutu(x, y, yazi, arka, on="#ffffff"):
+            en = fm.horizontalAdvance(yazi) + 16
+            p.fillRect(int(x), int(y), en, 23, QColor(arka))
+            p.setPen(QColor(on))
+            p.drawText(int(x), int(y), en, 23, Qt.AlignCenter, yazi)
+            return en
+        for konum, yazi, renk in (self.etiketler() if self.etiketler and self.adlar_acik and self.img is not None else ()):
             q = self._ekran(konum)
-            if q is None:
-                continue
-            en = p.fontMetrics().horizontalAdvance(yazi)
-            p.fillRect(int(q[0] - en / 2 - 5), int(q[1] - 15), en + 10, 20, QColor(0, 0, 0, 170))
-            p.setPen(QColor(renk))
-            p.drawText(int(q[0] - en / 2), int(q[1]), yazi)
-        y = 46
+            if q is not None:
+                kutu(q[0] - fm.horizontalAdvance(yazi) / 2 - 8, q[1] - 18, yazi, renk)
+        y = 10
+        if self.ust_yazi:
+            kutu(10, y, self.ust_yazi, "#c0101419")
+            y += 27
         if self.yerlesim:
-            t = "YERLEŞİM: robotu sürükle = taşı, robotun üstünde tekerlek = döndür (Shift: 1°)"
-            p.fillRect(4, y - 15, p.fontMetrics().horizontalAdvance(t) + 10, 20, QColor(0, 0, 0, 170))
-            p.setPen(QColor("#ffe066"))
-            p.drawText(8, y, t)
-            y += 22
+            kutu(10, y, C("Yerleşim: robotu sürükle = taşı, üstünde tekerlek = döndür (Shift: 1°)"), tema.SARI, "#0c0f14")
+            y += 27
         for t in self.uyarilar:
-            p.fillRect(4, y - 15, p.fontMetrics().horizontalAdvance("⚠ " + t) + 10, 20, QColor(120, 0, 0, 200))
-            p.setPen(QColor("white"))
-            p.drawText(8, y, "⚠ " + t)
-            y += 22
+            kutu(10, y, t, tema.KIRMIZI)
+            y += 27
+        if self.son_olay is not None:
+            t, metin, renk = self.son_olay
+            p.setFont(tema.baslik(17))
+            a, b = p.fontMetrics().horizontalAdvance(t) + 26, p.fontMetrics().horizontalAdvance(metin) + 32
+            x, y = max(8, (self.width() - a - b) // 2), self.height() - 50
+            p.fillRect(x, y, a, 38, QColor(renk))
+            p.fillRect(x + a, y, b, 38, QColor("#f3f4f6"))
+            p.setPen(QColor("#ffffff" if renk != tema.SARI else "#0c0f14"))
+            p.drawText(x, y, a, 38, Qt.AlignCenter, t)
+            p.setPen(QColor("#0c0f14"))
+            p.drawText(x + a, y, b, 38, Qt.AlignCenter, metin)
+
+    def olay_yaz(self, t, metin, renk):
+        self.son_olay = (sayi(t, 1), metin, renk)
 
     # ------------------------------------------------------------ geometri
     def _isin(self, px, py):

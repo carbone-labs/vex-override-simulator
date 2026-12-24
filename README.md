@@ -2,20 +2,45 @@
 
 VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode kodunuzu yazarsınız, robotunuz gerçek fizikle sahada oynar; puan, AWP ve cezalar kılavuz v2.1'e göre hesaplanır.
 
-![Ana pencere: solda saha, sağda iki robotun kodu](cad2/belgeler/ekran/ana.png)
+[![İki robotun otonomu oynarken kod ve zaman akışı](cad2/belgeler/tanitim/kod.gif)](cad2/belgeler/tanitim/tanitim.mp4)
+
+**[Tanıtım videosunu izle](cad2/belgeler/tanitim/tanitim.mp4)** (1 dakika): kod, görev etiketleri, 2'ye 2 maç, AWP üretici, robotlar, İngilizce ve açık tema.
 
 ## Neler yapıyor
 
 - **Kod çalıştırma:** VEXcode C++ ve Python. Çalışan satır işaretlenir, kod değişince maç baştan oynar, hatalar satırıyla ve Türkçe gösterilir.
 - **Gerçek fizik:** Motor, teker sürtünmesi, çarpışma ve devrilme (MuJoCo). Kod sahadaki yerini bilmez, gerçek robottaki gibi yalnız sensörlerini okur.
+- **Görev etiketleri:** Zaman akışındaki her görev, onu yapan kod satırlarıyla aynı numarayı taşır. Göreve tıklayınca maç o ana sarılır.
 - **100 deneme testi:** Başlangıç hatası ekleyip (±1 cm, ±1°) AWP yüzdesini ve başarısızlık nedenlerini verir.
 - **Robot ekleme:** STEP ya da STL dosyasından teker, kaldırma (tek kol, 4 bar, DR4B, asansör) ve kıskaç tanımlama.
 - **AWP kodu üretme:** Sağ ve sol robot için plan arar, ayarlar, kodunu yazar.
 - **2'ye 2 maç:** Dört robot aynı sahada canlı; puan, 12 puanlık otonom bonusu, kazanma yüzdesi.
 - **Takımlar:** Numara, okul, robotlar, otonomlar ve maç geçmişi. Kayıtlar yalnız kendi bilgisayarınızda durur.
 - **Video:** Saha ve kod yan yana, mp4.
+- **Dil ve tema:** Türkçe ve İngilizce, koyu ve açık.
 
-![2'ye 2 maç: iki ittifak aynı sahada](cad2/belgeler/ekran/mac.png)
+## Ekranlar
+
+**Hangi satır hangi işi yapıyor?** Göreve tıkla, kodu işaretlensin.
+
+![Göreve tıklayınca maçın sarılması ve kodun işaretlenmesi](cad2/belgeler/tanitim/etiket.gif)
+
+**2'ye 2 maç:** iki ittifak aynı sahada, puan ve AWP canlı.
+
+![2'ye 2 maç](cad2/belgeler/ekran/mac.png)
+
+**AWP üretici:** planlar, seçili planın akışı ve iki robotun kodu.
+
+![AWP üretici](cad2/belgeler/ekran/uret.png)
+
+| | |
+|---|---|
+| ![Ana sayfa](cad2/belgeler/ekran/ana.png) Ana sayfa | ![Robotlar](cad2/belgeler/ekran/robot.png) Robotlar |
+| ![Takımlar](cad2/belgeler/ekran/takim.png) Takımlar ve maç geçmişi | ![Kılavuz](cad2/belgeler/ekran/kilavuz.png) Uygulama içi kılavuz |
+
+**İngilizce ve açık tema**
+
+![İngilizce arayüz, açık tema](cad2/belgeler/ekran/acik_en.png)
 
 ## Kurulum
 
@@ -35,10 +60,10 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 
 ## İlk deneme
 
-1. **Proje → Örnek projeler** menüsünden `senaryo_AWP_assembly2_sag_axon_sol` projesini açın.
-2. **Çalıştır** (F5) deyin. İki robot 15 saniyede 60 puan ve AWP alır.
+1. Ana sayfada **Örnek otonomu izle** düğmesine basın. İki robot 15 saniyede 60 puan ve AWP alır.
+2. Zaman akışında bir göreve tıklayın; kodu işaretlenir.
 3. Kodun başındaki sayılardan birini değiştirin; maç yeni kodla baştan oynar.
-4. **Maç → 2'ye 2 maç** (Ctrl+M) ile iki projeyi karşılaştırın.
+4. Soldaki menüden **Maç** (Ctrl+M) ile iki projeyi karşılaştırın.
 
 ## Belgeler
 
@@ -68,6 +93,7 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 - Yalnız 15 saniyelik otonom var, sürücü dönemi yok.
 - C++ kodu gerçek VEX derleyicisiyle değil, uygulamanın yorumlayıcısıyla çalışır. İşaretçi, sınıf ve `thread` desteklenmez.
 - AWP üretici rakip ittifakı hesaba katmaz ve 7 yarım / 3 goal eşiğine ulaşamaz.
+- İngilizce arayüzde hazır kodların yorumları ve dışa aktarılan videonun içindeki yazılar Türkçe kalır.
 - Kurulum paketi (.exe) henüz yok.
 
 ## Yol haritası
@@ -76,7 +102,8 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 - [x] CAD'den robot kaydı
 - [x] AWP kodu üretme
 - [x] 2'ye 2 maç ve takım kayıtları
-- [ ] Arayüz iyileştirmeleri
+- [x] Yeni arayüz: ana sayfa, zaman akışı, görev etiketleri, kılavuz, İngilizce, açık tema
+- [ ] 60 saniyelik Skills otonomu
 - [ ] Gerçek robot ölçümleriyle ayar
 - [ ] Takımların gerçek maç istatistikleri
 - [ ] Hesap ve paylaşım

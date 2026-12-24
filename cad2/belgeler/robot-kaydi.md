@@ -6,7 +6,10 @@ Kendi robotunuzu CAD dosyasından uygulamaya ekleme.
 
 Bu sayfadaki dosya yolları `cad2/` klasörüne göredir.
 
-Menü: **Robot → Robot ekle (CAD'den)...**
+**Robotlar** sayfasında **CAD'den robot ekle** (Ctrl+Shift+N)
+
+![Robotlar sayfası](ekran/robot.png)
+
 1. **CAD aç:** Tek bir STEP/STP ya da birden çok STL (STL'de her teker ve hareketli parça ayrı dosya, birim mm). 75 MB'lık Assembly 2 yaklaşık 2 dakikada okunur.
 2. **Yön + teker:** Program tekerleri, omni/düz türünü ve yukarı yönü önerir. **Robotun önünü siz seçin** (kırmızı ok).
 3. **Sürüş:** Motor, kartuş, dişli oranı, portlar.

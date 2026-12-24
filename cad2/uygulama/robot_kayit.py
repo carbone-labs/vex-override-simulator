@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDoubleSpinBox, QFileDialog, 
                                QAbstractItemView, QCheckBox, QGridLayout, QHeaderView, QSlider, QTabWidget)
 
 from uygulama import tema
+from uygulama.dil import C, agaci_cevir, hata
 from uygulama.saha import Cizici
 from vexsim.kayit import hareket as H
 from vexsim.kayit import kaydet as K
@@ -172,7 +173,7 @@ class CadGorunum(QWidget):
             p.setRenderHint(QPainter.SmoothPixmapTransform)
             p.drawImage(self.rect(), self.img)
         else:
-            p.drawText(self.rect(), Qt.AlignCenter, "CAD dosyası açın (STEP ya da STL)")
+            p.drawText(self.rect(), Qt.AlignCenter, C("CAD dosyası açın (STEP ya da STL)"))
         if self.kutu is not None:
             p.setPen(QColor(tema.BILGI))
             p.setBrush(QColor(156, 220, 254, 40))
@@ -370,6 +371,7 @@ class RobotKayitDialog(QDialog):
         h = QHBoxLayout()
         self.b_kaydet = QPushButton("Kaydet ve sahada dene")
         self.b_kaydet.setDefault(True)
+        self.b_kaydet.setProperty("ana", "1")
         self.b_kaydet.setEnabled(False)
         self.b_kaydet.clicked.connect(self.kaydet)
         b = QPushButton("Vazgeç")
@@ -383,6 +385,9 @@ class RobotKayitDialog(QDialog):
         self._hiz_yaz()
         self._tur_degisti()
         self._kiskac_tur_degisti()
+        agaci_cevir(self)
+        for s in (self.k_kay, self.c_kay):
+            s.yaz()
 
     # ------------------------------------------------------------------ sekmeler
     def _rol_dugmeleri(self, liste):
@@ -463,7 +468,7 @@ class RobotKayitDialog(QDialog):
         def yaz():
             b = birim()
             f = lambda v: "?" if v is None else f"{v:g} {b}"
-            y.setText(f"Şimdi {f(s.value())}   |   {isaret_adlari[0]}: {f(sinir[0])}   |   {isaret_adlari[1]}: {f(sinir[1])}")
+            y.setText(f"{C('Şimdi')} {f(s.value())}   |   {C(isaret_adlari[0])}: {f(sinir[0])}   |   {C(isaret_adlari[1])}: {f(sinir[1])}")
 
         def isaretle(i):
             sinir[i] = s.value()
@@ -686,7 +691,7 @@ class RobotKayitDialog(QDialog):
 
     def mil_sec(self, ad, nokta=False):
         if len(self.secim) != 1 or nokta and (self.gor.nokta is None or self.gor.nokta[0] not in self.secim):
-            QMessageBox.information(self, "Mil", "Önce milin geçtiği tek bir parçayı tıklayın (mil, dişli ya da vida).")
+            QMessageBox.information(self, C("Mil"), C("Önce milin geçtiği tek bir parçayı tıklayın (mil, dişli ya da vida)."))
             return
         self.mil[ad] = self.gor.nokta if nokta else next(iter(self.secim))
         self.secim = set()
@@ -698,14 +703,14 @@ class RobotKayitDialog(QDialog):
         n = 0
         for a, b, r in ciftler:
             if a not in self.mil or b not in self.mil:
-                QMessageBox.information(self, "Kolları öner", "Önce " + ("iki milin" if t == "tek_kol" else "dört milin") + " hepsini seçin."
-                                        + ("" if t == "dr4b" or self.kduz.isChecked() else " (Düz tek kolda kolu elle seçin.)"))
+                QMessageBox.information(self, C("Kolları öner"), (C("Önce iki milin hepsini seçin.") if t == "tek_kol" else C("Önce dört milin hepsini seçin."))
+                                        + ("" if t == "dr4b" or self.kduz.isChecked() else " " + C("(Düz tek kolda kolu elle seçin.)")))
                 return
             for k in tanima.kol_oner(self.cad, self.gor.R, self.gor.o, self._nokta(self.mil[a]), self._nokta(self.mil[b]),
                                      self.tekerler | self.cikan | {k for k, x in self.rol.items() if x != r}):
                 self.rol[k] = r
                 n += 1
-        self.sec_yazi.setText(f"{n} kol parçası önerildi; renklerine bakıp yanlışları 'Gövdeye geri al' ile düzeltin.")
+        self.sec_yazi.setText(C("{n} kol parçası önerildi; renklerine bakıp yanlışları 'Gövdeye geri al' ile düzeltin.", n=n))
         self.yenile(yazi=False)
 
     def kutu_secildi(self, ps):
@@ -719,14 +724,14 @@ class RobotKayitDialog(QDialog):
 
     # ------------------------------------------------------------------ CAD okuma
     def dosya_sec(self):
-        ds, _ = QFileDialog.getOpenFileNames(self, "Robotun CAD dosyası", "", "CAD (*.step *.stp *.stl);;Tüm dosyalar (*)")
+        ds, _ = QFileDialog.getOpenFileNames(self, C("Robotun CAD dosyası"), "", "CAD (*.step *.stp *.stl);;" + C("Tüm dosyalar") + " (*)")
         if ds:
             self.oku(ds)
 
     def oku(self, dosyalar):
         uz = {os.path.splitext(d)[1].lower() for d in dosyalar}
         if len(dosyalar) > 1 and uz != {".stl"}:
-            QMessageBox.warning(self, "CAD", "Tek bir STEP dosyası ya da birden çok STL seçin.")
+            QMessageBox.warning(self, "CAD", C("Tek bir STEP dosyası ya da birden çok STL seçin."))
             return
         self.dosyalar = dosyalar
         self.npz = os.path.join(self.gecici, "cad.npz")
@@ -753,15 +758,15 @@ class RobotKayitDialog(QDialog):
         for s in satirlar:
             if m := re.match(r"ILERLEME (\d+) (.*)", s.strip()):
                 self.ilerleme.setValue(int(m[1]))
-                self.ilerleme.setFormat(m[2] + "  %p%")
+                self.ilerleme.setFormat(hata(m[2]) + "  %p%")
             elif s.startswith("HATA "):
                 self.hata_metni = s[5:].strip()
             elif "MemoryError" in s or "bad_alloc" in s:
-                self.hata_metni = "Bellek yetmedi. Öbür programları kapatıp yeniden deneyin."
+                self.hata_metni = C("Bellek yetmedi. Öbür programları kapatıp yeniden deneyin.")
 
     def durdur(self):
         if self.sur is not None:
-            self.hata_metni = "durduruldu"
+            self.hata_metni = C("durduruldu")
             self.sur.kill()
 
     def _okundu(self, kod, _durum):
@@ -771,12 +776,12 @@ class RobotKayitDialog(QDialog):
         self.dosya.show()
         self.sur = None
         if kod != 0 or not os.path.exists(self.npz):
-            self.dosya.setText("Okunamadı: " + (self.hata_metni or "beklenmeyen hata"))
+            self.dosya.setText(C("Okunamadı:") + " " + (hata(self.hata_metni) or C("beklenmeyen hata")))
             return
         try:
             self.cad_ayarla(tanima.Cad(self.npz))
         except Exception as e:
-            self.dosya.setText(f"Gösterilemedi: {e}")
+            self.dosya.setText(f"{C('Gösterilemedi:')} {hata(e)}")
 
     def cad_ayarla(self, cad):
         self.cad = cad
@@ -792,7 +797,7 @@ class RobotKayitDialog(QDialog):
         self.yukari.setCurrentText(o["yukari"])
         self.otomatik_cap = True
         ad = ", ".join(os.path.basename(d) for d in self.dosyalar[:2]) + ("..." if len(self.dosyalar) > 2 else "")
-        self.dosya.setText(f"{ad}: {cad.n} parça. Öneri: {o['neden']}. Yanlışsa parçaya tıklayıp düzeltin; ön yönü ve düz tekerleri kontrol edin.")
+        self.dosya.setText(C("{ad}: {n} parça. Öneri: {neden}. Yanlışsa parçaya tıklayıp düzeltin; ön yönü ve düz tekerleri kontrol edin.", ad=ad, n=cad.n, neden=hata(o["neden"])))
         for b in self.b_parca:
             b.setEnabled(True)
         self.b_kaydet.setEnabled(True)
@@ -821,7 +826,7 @@ class RobotKayitDialog(QDialog):
         if tur in ("omni", "duz"):
             kotu = [self.cad.ad[k] for k in self.secim if self.cad.disk(k) is None]
             if kotu:
-                QMessageBox.information(self, "Teker", f"'{kotu[0]}' yuvarlak bir disk değil; tekerin göbeği ya da dış parçası olan diski seçin.")
+                QMessageBox.information(self, C("Teker"), C("'{ad}' yuvarlak bir disk değil; tekerin göbeği ya da dış parçası olan diski seçin.", ad=kotu[0]))
                 return
         for k in self.secim:
             for s in (self.tekerler, self.cikan, self.duz):
@@ -856,12 +861,12 @@ class RobotKayitDialog(QDialog):
                 else ROL_RENK.get(self.tam[k], GOVDE) for k in range(c.n)]
         for ad, y in self.mil_yazi.items():
             v = self.mil.get(ad)
-            y.setText("seçilmedi" if v is None else "tıklanan nokta" if isinstance(v, tuple) else c.ad[v][:26])
+            y.setText(C("seçilmedi") if v is None else C("tıklanan nokta") if isinstance(v, tuple) else c.ad[v][:26])
         self._tutma_oner()
         self.oynat()
         self.gor.boya(renk)
         if yazi:
-            self.sec_yazi.setText(f"Seçili ({len(self.secim)}): " + ", ".join(c.ad[k] + (f" [{H.MILLER.get(miller[k], 'çene mili')}]" if k in miller else "")
+            self.sec_yazi.setText(f"{C('Seçili')} ({len(self.secim)}): " + ", ".join(c.ad[k] + (f" [{C(H.MILLER.get(miller[k], 'çene mili'))}]" if k in miller else "")
                                                                              for k in sorted(self.secim)[:4])[:200] if self.secim else " ")
         W = []
         if self.tekerler and self.on.currentText():
@@ -870,8 +875,8 @@ class RobotKayitDialog(QDialog):
             W = sorted(K.teker_bilgisi(c, R, o, t, self.duz), key=lambda w: (w["yan"], -w["pos"][1]))
         self.tablo.setRowCount(len(W))
         for i, w in enumerate(W):
-            for j, t in enumerate(("Sol" if w["yan"] == "L" else "Sağ", f"{w['pos'][0] * 1000:+.0f}, {w['pos'][1] * 1000:+.0f}",
-                                   f"{w['cap'] * 1000:.1f}", "omni" if w["omni"] else "düz")):
+            for j, t in enumerate((C("Sol") if w["yan"] == "L" else C("Sağ"), f"{w['pos'][0] * 1000:+.0f}, {w['pos'][1] * 1000:+.0f}",
+                                   f"{w['cap'] * 1000:.1f}", "omni" if w["omni"] else C("düz"))):
                 self.tablo.setItem(i, j, QTableWidgetItem(t))
         if W and self.otomatik_cap:
             self.cap.setValue(max(w["cap"] for w in W) * 1000)
@@ -890,14 +895,14 @@ class RobotKayitDialog(QDialog):
 
     def _hiz_yaz(self):
         rpm = int(self.kartus.currentText().split()[0]) * self.md.value() / self.td.value()
-        self.hiz.setText(f"teker {rpm:.0f} rpm, {rpm / 60 * 3.14159 * self.cap.value() / 1000:.2f} m/s (yüksüz)")
+        self.hiz.setText(C("teker {r} rpm, {h} m/s (yüksüz)", r=f"{rpm:.0f}", h=f"{rpm / 60 * 3.14159 * self.cap.value() / 1000:.2f}"))
 
     @staticmethod
     def _port(e, ad):
         try:
             return [int(x) for x in re.split(r"[,\s]+", e.text().strip()) if x]
         except ValueError:
-            raise ValueError(f"{ad} portları sayı olmalı (örn. 1, 2)") from None
+            raise ValueError(C("{ad} portları sayı olmalı (örn. 1, 2)", ad=C(ad))) from None
 
     def surus(self):
         port = self._port
@@ -908,7 +913,7 @@ class RobotKayitDialog(QDialog):
     def kaydet(self):
         kimlik = K.kimlik_yap(self.ad.text())
         if kimlik and kimlik in kayitli.liste():
-            if QMessageBox.question(self, "Robot var", f"'{self.ad.text()}' adlı robot zaten kayıtlı. Üzerine yazılsın mı?") != QMessageBox.Yes:
+            if QMessageBox.question(self, C("Robot var"), C("'{ad}' adlı robot zaten kayıtlı. Üzerine yazılsın mı?", ad=self.ad.text())) != QMessageBox.Yes:
                 return
         try:
             kal, kis = self.tanim()
@@ -920,10 +925,10 @@ class RobotKayitDialog(QDialog):
                                           cap=None if self.otomatik_cap else self.cap.value() / 1000,
                                           rol=self.rol, kaldirma=kal, kiskac=kis)
         except ValueError as e:
-            QMessageBox.warning(self, "Kaydedilemedi", str(e))
+            QMessageBox.warning(self, C("Kaydedilemedi"), "\n".join(hata(x) for x in str(e).split("\n")))
             return
         if uyari:
-            QMessageBox.information(self, "Kaydedildi", "Robot kaydedildi. Bilginize:\n\n" + "\n".join(uyari))
+            QMessageBox.information(self, C("Kaydedildi"), C("Robot kaydedildi. Bilginize:") + "\n\n" + "\n".join(map(hata, uyari)))
         self.accept()
 
     def done(self, r):

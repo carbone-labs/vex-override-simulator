@@ -25,7 +25,7 @@ Bu sayfadaki dosya yolları `cad2/` klasörüne göredir.
 | `vexsim/kayit/`, `vexsim/robots/kayitli.py` | CAD'den robot kaydı: okuma, teker ve eklem önerisi, kayıt |
 | `vexsim/uretici/` | AWP planı arama, ayarlama ve kod yazma |
 | `vexsim/takim.py`, `vexsim/parcalar.py` | Takım kayıtları; 2'ye 2 maçta bütün sahanın serbest parçaları |
-| `uygulama/` | Masaüstü uygulaması (PySide6): `ana.py` pencere, `editor.py` kod düzenleyici (C++/Python), `saha.py` gömülü 3B saha, `isci.py` arka plan test/video, `robot_kayit.py` robot kaydı, `uretici_pencere.py` AWP üretici, `mac_pencere.py` 2'ye 2 maç, `takim_pencere.py` takımlar, `tema.py` koyu tema |
+| `uygulama/` | Masaüstü uygulaması (PySide6): `ana.py` pencere, `editor.py` kod düzenleyici (C++/Python), `saha.py` gömülü 3B saha, `isci.py` arka plan test/video, `robot_kayit.py` robot kaydı, `uretici_pencere.py` AWP üretici, `mac_pencere.py` 2'ye 2 maç, `takim_pencere.py` takımlar, `sayfalar.py` ana sayfa, robotlar, kılavuz ve ayarlar, `tur.py` tanıtım turu, `akis.py` görev izleyici ve zaman akışı, `oynatici.py` geri sarma ve görev etiketleri (Kod ve Maç ortak), `skor.py` skor göstergeleri, `adlar.py` olay metinleri, `dil.py` ve `ceviri_en.py` İngilizce, `kilavuz_metni.py` kılavuz, `tema.py` koyu ve açık tema |
 | `step_tree.py` → `step_parts.py` → `build_groups.py` | STEP → `parts.json` → `work/*.npz` → grup STL'leri. OCP ayrı sanal ortamda (aşağıda) |
 
 **Elle robot eklemek** (uygulamadaki robot kaydı yetmezse): `vexsim/robots/` altına `Robot` sınıfından türeyen bir sınıf yaz.

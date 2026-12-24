@@ -14,7 +14,7 @@ python otonom_izle.py B
 ```
 - **Pencereler:** Solda 3B saha (fareyle döndürülebilir). Sağda iki robotun VEXcode C++ kodu; o an çalışan satır sarı, altta olay listesi ve puan.
 - **Kontroller:** BOŞLUK başlat/duraklat, SAĞ OK bir satır ilerle. `--adim` her yeni satırda durur, `--hiz 0.5` yarı hız.
-- **Video:** `python otonom_izle.py A --video a.mp4` pencere açmadan saha + kod videosu üretir. Hazır videolar `otonom/video/` klasöründe.
+- **Video:** `python otonom_izle.py A --video a.mp4` pencere açmadan saha + kod videosu üretir. Uygulamanın [tanıtım videosu](tanitim/tanitim.mp4) AWP senaryosunu gösterir.
 - **Dayanıklılık testi:** `python otonom_izle.py --test 20` iki senaryoyu başlangıç hatasıyla (±1 cm, ±1°) 20'şer kez dener ve `otonom/test_sonuclari.json` dosyasına yazar.
 
 **Taraflar:** Sağ = alt duvar (alt çeyrek), sol = sol duvar (sol çeyrek); kırmızı ittifak. Kılavuza göre (SG1) her çeyrekte bir robot başlar. Robot duvara değer; toggle'a, goal'e ve oyun parçalarına değmez.
