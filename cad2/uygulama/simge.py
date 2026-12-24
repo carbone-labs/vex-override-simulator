@@ -9,6 +9,7 @@ CIZIM = dict(
     ana='<path d="M3 10l8-7 8 7v9H3z"/><path d="M9 19v-6h4v6"/>',
     kod='<path d="M7 6l-5 5 5 5M15 6l5 5-5 5"/>',
     mac='<path d="M2 5h18v12H2zM11 5v12"/><circle cx="11" cy="11" r="2.5"/>',
+    sk='<circle cx="11" cy="12.5" r="7"/><path d="M11 12.5V8.5M9 2.5h4M11 2.5v3M16.5 6l1.3-1.3"/>',
     ur='<path d="M3 18V4M3 18h16"/><path d="M6 14l4-4 3 2 5-6"/>',
     rob='<path d="M5 9h12v8H5zM11 9V5M8 5h6"/><path d="M3 11v4M19 11v4"/>',
     tak='<circle cx="8" cy="7" r="3"/><path d="M2 18c0-3.5 2.5-5 6-5s6 1.5 6 5M15 4.5a3 3 0 010 5M16.5 13c2.3.6 3.5 2 3.5 5"/>',

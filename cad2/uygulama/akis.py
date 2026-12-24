@@ -1,4 +1,4 @@
-"""Zaman akışı: robotların hangi işi ne zaman ve hangi kod satırlarıyla yaptığını izler, 15 saniyelik şeritte gösterir.
+"""Zaman akışı: robotların hangi işi ne zaman ve hangi kod satırlarıyla yaptığını izler, 15 (Skills: 60) saniyelik şeritte gösterir.
 
 Yalnız okur: maçın olay listesi ve programların çalışan satırları izlenir, simülasyona hiçbir şey yazılmaz.
 Görev = bir toggle'ı çevirmek, pin/yığın almak ya da goal'e koymak. Görevin kodu, autonomous() içindeki deyimlerden bulunur:
@@ -69,10 +69,11 @@ def skor_al(m):
     """Maçın o anki skoru, düz veri olarak."""
     ittifak = {}
     for al in ((1, -1) if m.ikili else (1,)):
-        y, g = m.awp_counts(al)
-        ittifak[al] = dict(puan=m.points(al), yarim=y, goal=g, goller=[(q["name"], *m.goal_score(q, al)) for q in m.own[al]],
+        goller = [(q["name"], *m.goal_score(q, al)) for q in (m.goals if m.skills else m.own[al])]
+        y, g = (sum(q[2] for q in goller), sum(q[2] > 0 for q in goller)) if m.skills else m.awp_counts(al)
+        ittifak[al] = dict(puan=m.points(al), yarim=y, goal=g, goller=goller,
                            ceza=al in m.ihlal or any(m.alliance[i] == al for i in m.devrik))
-    return dict(t=m.t, sure=m.seconds, esik=(m.cfg.awp_halves, m.cfg.awp_goals), toggles=dict(m.toggles), sonuc=m.result, **{"ittifak": ittifak})
+    return dict(t=m.t, sure=m.seconds, esik=(m.cfg.awp_halves, m.cfg.awp_goals), toggles=dict(m.toggles), sonuc=m.result, skills=m.skills, ortada=m.ortada, **{"ittifak": ittifak})
 
 
 class Izleyici:

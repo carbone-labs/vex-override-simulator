@@ -168,6 +168,7 @@ class AnaSayfa(QWidget):
         for t, a, fn in (("Kendi robotumu eklemek", "STEP ya da STL dosyasından", lambda: ana.sayfa("rob")),
                          ("Otonomu programa yazdırmak", "İki robot için plan ve kod", lambda: ana.sayfa("ur")),
                          ("Rakibe karşı denemek", "2'ye 2 maç, canlı", lambda: ana.sayfa("mac")),
+                         ("Skills çalışmak", "60 saniye, tek robot", lambda: ana.sayfa("sk")),
                          ("Takımları kaydetmek", "Robotlar, otonomlar, maç geçmişi", lambda: ana.sayfa("tak")),
                          ("Nasıl kullanıldığını öğrenmek", "Kılavuz ve kısayollar", lambda: ana.sayfa("kil"))):
             b = QPushButton(f"{C(t)}\n{C(a)}")
@@ -596,7 +597,7 @@ class Ayarlar(QWidget):
             k.blockSignals(False)
 
     def _sahalar(self):
-        return [w.saha for w in (self.ana, getattr(self.ana, "_mac_p", None)) if w is not None]
+        return [w.saha for w in (self.ana, *self.ana.mac_sayfalari())]
 
     def _yeniden(self, ad, yeni, eski, c):
         if yeni == eski:
@@ -609,7 +610,7 @@ class Ayarlar(QWidget):
     def _punto(self, n):
         self.ana.ayar_yaz("punto", n)
         L = [p.ed for p in self.ana.paneller]
-        L += [self.ana._mac_p.ed] if getattr(self.ana, "_mac_p", None) is not None else []
+        L += [w.ed for w in self.ana.mac_sayfalari()]
         L += self.ana._uretici.ed if getattr(self.ana, "_uretici", None) is not None else []
         for e in L:
             e.setFont(tema.kod(n))
@@ -617,8 +618,8 @@ class Ayarlar(QWidget):
     def _hiz(self, x):
         self.ana.ayar_yaz("hiz", x)
         self.ana.hiz.setValue(x)
-        if getattr(self.ana, "_mac_p", None) is not None:
-            self.ana._mac_p.hiz.setValue(x)
+        for w in self.ana.mac_sayfalari():
+            w.hiz.setValue(x)
 
     def _kamera(self, k):
         self.ana.ayar_yaz("kamera", k)
@@ -628,9 +629,9 @@ class Ayarlar(QWidget):
     def _golge(self, on):
         self.ana.ayar_yaz("golge", on)
         self.ana.a_golge.setChecked(on)
-        if getattr(self.ana, "_mac_p", None) is not None:
-            self.ana._mac_p.saha.golge = on
-            self.ana._mac_p.saha._yeni_renderer()
+        for w in self.ana.mac_sayfalari():
+            w.saha.golge = on
+            w.saha._yeni_renderer()
 
     def _adlar(self, on):
         self.ana.ayar_yaz("adlar", on)

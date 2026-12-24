@@ -45,7 +45,9 @@ def projeler():
         for d in sorted(os.listdir(kok)) if os.path.isdir(kok) else ():
             k = os.path.join(kok, d)
             try:
-                out.append((C(Proje.ac(k).ad) + f"  [{d}]{ek}", k))
+                pr = Proje.ac(k)
+                if not pr.skills:                       # Skills tek robotla oynanır, maça girmez
+                    out.append((C(pr.ad) + f"  [{d}]{ek}", k))
             except (OSError, ValueError, KeyError):
                 continue
     return out
@@ -73,6 +75,16 @@ def tablo(sutun, baslik):
 
 
 class MacPenceresi(Oynatici, QWidget):
+    IKILI, SURE = True, 15                  # Skills sayfası (skills_pencere.py) bu sınıftan türer
+    BOS_YAZI = "Sağdan rakipleri seçip maçı başlatın"
+    KURULAMADI = "Maç kurulamadı"
+    KURULUYOR = "Saha ve dört robot kuruluyor..."
+    KAMERA_ADLARI = ("Genel", "Üstten", "Kırmızı", "Mavi")
+    BASLAT, BASTAN = "Maçı başlat", "Seçilen maçı baştan başlat"
+    ILK_SEKME = "Kadro"
+    TEST_YAZISI = "Dört robota da başlangıç hatası (±1 cm, ±1°) verip seçili maçı 100 kez oynatır."
+    TEST_SUTUN = ("Deneme", "Kazanan", "Puan", "AWP")
+
     def __init__(self, ana, robotlar, adlar):
         super().__init__(ana)
         self.ana, self.robotlar, self.adlar = ana, robotlar, adlar
@@ -105,8 +117,8 @@ class MacPenceresi(Oynatici, QWidget):
         v = QVBoxLayout(ust)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
-        self.skor = Tabela(True)
-        yaz(self.skor.sure, sayi(15, 1))
+        self.skor = Tabela(self.IKILI)
+        yaz(self.skor.sure, sayi(self.SURE, 1))
         yaz(self.skor.sure_alt, C("saniye"))
         v.addWidget(self.skor)
         self.saha = SahaView()
@@ -115,7 +127,7 @@ class MacPenceresi(Oynatici, QWidget):
         self.saha.golge = ana.ayar_al("golge", False, bool)
         self.saha.adlar_acik = ana.ayar_al("adlar", True, bool)
         self.saha.etiketler = self._etiketler
-        self.saha.ust_yazi = C("Sağdan rakipleri seçip maçı başlatın")
+        self.saha.ust_yazi = C(self.BOS_YAZI)
         v.addWidget(self.saha, 1)
         sol.addWidget(ust)
         alt = QWidget()
@@ -152,7 +164,7 @@ class MacPenceresi(Oynatici, QWidget):
         h.addWidget(self.hiz_yazi)
         h.addStretch(1)
         self.b_kamera = QButtonGroup(self)
-        for ad, kisa in zip(KAMERALAR, ("Genel", "Üstten", "Kırmızı", "Mavi")):
+        for ad, kisa in zip(KAMERALAR, self.KAMERA_ADLARI):
             b = QPushButton(C(kisa))
             b.setCheckable(True)
             b.setChecked(ad == self.saha.kamera_adi)
@@ -187,7 +199,7 @@ class MacPenceresi(Oynatici, QWidget):
         self.sekmeler, self.b_sekme = QStackedWidget(), {}
         g = QButtonGroup(self)
         self.olaylar = OlayListesi()
-        for ad, t, w in (("kadro", "Kadro", self._kadro_kur()), ("olay", "Olaylar", self.olaylar), ("kod", "Kod", self._kod_kur()),
+        for ad, t, w in (("kadro", self.ILK_SEKME, self._kadro_kur()), ("olay", "Olaylar", self.olaylar), ("kod", "Kod", self._kod_kur()),
                          ("test", "100 deneme", self._test_kur())):
             b = self.b_sekme[ad] = QPushButton(C(t))
             b.setProperty("sekme", "1")
@@ -258,7 +270,7 @@ class MacPenceresi(Oynatici, QWidget):
         self.secim.addWidget(p2)
         self.b_projeyle.setChecked(True)
         v.addWidget(self.secim)
-        self.b_basla = QPushButton(C("Maçı başlat"))
+        self.b_basla = QPushButton(C(self.BASLAT))
         self.b_basla.setProperty("ana", "1")
         self.b_basla.setMinimumHeight(42)
         self.b_basla.setToolTip("F5")
@@ -317,7 +329,7 @@ class MacPenceresi(Oynatici, QWidget):
         w = QWidget()
         v = QVBoxLayout(w)
         v.setContentsMargins(18, 16, 18, 14)
-        x = QLabel(C("Dört robota da başlangıç hatası (±1 cm, ±1°) verip seçili maçı 100 kez oynatır."))
+        x = QLabel(C(self.TEST_YAZISI))
         x.setWordWrap(True)
         x.setStyleSheet(f"color:{tema.SOLUK}")
         v.addWidget(x)
@@ -332,7 +344,7 @@ class MacPenceresi(Oynatici, QWidget):
         self.test_ozet.setWordWrap(True)
         self.test_ozet.setTextFormat(Qt.RichText)
         v.addWidget(self.test_ozet)
-        tb = self.test_tablo = tablo(("Deneme", "Kazanan", "Puan", "AWP"), 1)
+        tb = self.test_tablo = tablo(self.TEST_SUTUN, 1)
         tb.cellDoubleClicked.connect(lambda s, _: self.denemeyi_izle(s))
         tb.hide()
         v.addWidget(tb, 1)
@@ -374,9 +386,13 @@ class MacPenceresi(Oynatici, QWidget):
         if not d:
             return
         try:
-            ad = Proje.ac(d).ad
+            pr = Proje.ac(d)
+            ad = pr.ad
         except (OSError, ValueError, KeyError) as e:
             QMessageBox.warning(self, C("Proje değil"), C("Bu klasördeki proje açılamadı:") + f"\n{hata(e)}")
+            return
+        if pr.skills:
+            QMessageBox.information(self, C("Skills projesi"), C("Skills projesi 2'ye 2 maçta oynatılamaz."))
             return
         c = self.c_proje[al]
         i = c.findData(d)
@@ -418,7 +434,7 @@ class MacPenceresi(Oynatici, QWidget):
         try:
             K, takimli = self.karsilasma()
         except ValueError as e:
-            QMessageBox.warning(self, C("Maç kurulamadı"), hata(e))
+            QMessageBox.warning(self, C(self.KURULAMADI), hata(e))
             return
         self.oynat(K, takimli)
 
@@ -434,7 +450,7 @@ class MacPenceresi(Oynatici, QWidget):
         try:
             imza = [(u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"]) for u in K.kadro], K.sure, K.awp
             if imza != self.imza:
-                self.sonuc.setText(C("Saha ve dört robot kuruluyor..."))
+                self.sonuc.setText(C(self.KURULUYOR))
                 self.repaint()
                 self.imza = None
                 self.mac = K.mac(visual=True)
@@ -457,10 +473,7 @@ class MacPenceresi(Oynatici, QWidget):
         self.saha.uyarilar = [f"{self._uye_adi(K.kadro[i])}: {hata(t)}" for i, t in uyari]
         self.olaylar.clear()
         self.n_olay = 0
-        for al, k in ((RED, "kirmizi"), (BLUE, "mavi")):
-            uy = [u for u in K.kadro if u["ittifak"] == k]
-            alt = " + ".join(dict.fromkeys(u["takim"] if takimli else self.adlar.get(u["robot"], u["robot"]) for u in uy))
-            yaz(self.skor.ad[al], f"{ittifak_adi(al)}<br><span style='font-size:13px; font-weight:400'>{alt}</span>")
+        self._tabela_adlari()
         i = max(0, self.c_robot.currentIndex())
         self.c_robot.blockSignals(True)
         self.c_robot.clear()
@@ -472,16 +485,22 @@ class MacPenceresi(Oynatici, QWidget):
         for b in (self.b_dur, self.b_bas, self.b_geri, self.b_ileri):
             b.setEnabled(True)
         self.b_dur.setText(C("Duraklat"))
-        self.b_basla.setText(C("Seçilen maçı baştan başlat"))
+        self.b_basla.setText(C(self.BASTAN))
         self._guncelle()
         self.saha.ciz()
 
+    def _tabela_adlari(self):
+        for al, k in ((RED, "kirmizi"), (BLUE, "mavi")):
+            uy = [u for u in self.K.kadro if u["ittifak"] == k]
+            alt = " + ".join(dict.fromkeys(u["takim"] if self.takimli else self.adlar.get(u["robot"], u["robot"]) for u in uy))
+            yaz(self.skor.ad[al], f"{ittifak_adi(al)}<br><span style='font-size:13px; font-weight:400'>{alt}</span>")
+
     def _kurulamadi(self, ileti):
         self._kos_kapat()
-        self.sonuc.setText(C("Maç kurulamadı"))
+        self.sonuc.setText(C(self.KURULAMADI))
         for b in (self.b_dur, self.b_bas, self.b_geri, self.b_ileri):
             b.setEnabled(False)
-        QMessageBox.warning(self, C("Maç kurulamadı"), ileti)
+        QMessageBox.warning(self, C(self.KURULAMADI), ileti)
 
     def _uye_adi(self, u):
         t = ittifak_adi(RED if u["ittifak"] == "kirmizi" else BLUE)
@@ -591,16 +610,7 @@ class MacPenceresi(Oynatici, QWidget):
         m = self.mac
         skor, satirlar, durumlar, n_olay = self.goruntu()
         r = skor["sonuc"]
-        self.skor.guncelle(skor)
-        for al in (RED, BLUE):
-            a, benim = skor["ittifak"][al], r["ittifak"][al] if r else None
-            ihlal = m.ihlal.get(al) if a["ceza"] else None
-            ceza = "; ".join(self._metin(x) for x in benim["ceza"]) if r else self._metin(f"çizgi ihlali: {ihlal[2]}") if ihlal else C("devrilme") if a["ceza"] else ""
-            vals = (a["puan"], f"+{r['bonus'][al]}" if r else C("bitince"), (C("kazanıldı") if benim["awp"] else C("yok")) if r else C("bitince"),
-                    sum(skor["toggles"][n] == al for n in TOGGLES), ceza or C("yok"))
-            for s, x in enumerate(vals):
-                yaz(self.hucre[(s, al)], str(x), f"color:{tema.HATA if s == 4 and ceza else tema.YAZI}")
-        yaz(self.sonuc, kazanan_yazisi(r) if r else C("Skor"), f"color:{ittifak_rengi(r['kazanan']) if r else tema.BASLIK}")
+        self._sonuc_yaz(skor, r)
         hz = getattr(self, "gercek", None)
         on = C("Deneme #{n}", n=self.deneme_no) + "   " if self.deneme_no is not None else ""
         self.saha.ust_yazi = on + (C("Kayıttan") if self.bak_t is not None else C("Canlı") + (f"  {sayi(hz, 1)}x" if hz else "") if self.calisiyor
@@ -617,6 +627,20 @@ class MacPenceresi(Oynatici, QWidget):
             g = next((g for g in (*self.gorevler[i], *G) if g.no == no), None)
             yaz(self.kod_durum, hata(p.error) if p is not None and p.error else f"{C('Görev')} {g.no}: {g.ad}, {g.satir_yazisi()}"
                 if g is not None and g.tur not in ("suruyor", "son") else hata(durumlar[i] or ""))
+
+    def _sonuc_yaz(self, skor, r):
+        """Tabela ve Kadro sekmesindeki sonuç satırları. r: maç bittiyse sonuç."""
+        m = self.mac
+        self.skor.guncelle(skor)
+        for al in (RED, BLUE):
+            a, benim = skor["ittifak"][al], r["ittifak"][al] if r else None
+            ihlal = m.ihlal.get(al) if a["ceza"] else None
+            ceza = "; ".join(self._metin(x) for x in benim["ceza"]) if r else self._metin(f"çizgi ihlali: {ihlal[2]}") if ihlal else C("devrilme") if a["ceza"] else ""
+            vals = (a["puan"], f"+{r['bonus'][al]}" if r else C("bitince"), (C("kazanıldı") if benim["awp"] else C("yok")) if r else C("bitince"),
+                    sum(skor["toggles"][n] == al for n in TOGGLES), ceza or C("yok"))
+            for s, x in enumerate(vals):
+                yaz(self.hucre[(s, al)], str(x), f"color:{tema.HATA if s == 4 and ceza else tema.YAZI}")
+        yaz(self.sonuc, kazanan_yazisi(r) if r else C("Skor"), f"color:{ittifak_rengi(r['kazanan']) if r else tema.BASLIK}")
 
     def _metin(self, x):
         from uygulama.adlar import okunur
@@ -647,18 +671,23 @@ class MacPenceresi(Oynatici, QWidget):
         try:
             K, takimli = self.karsilasma()
         except ValueError as e:
-            QMessageBox.warning(self, C("Maç kurulamadı"), hata(e))
+            QMessageBox.warning(self, C(self.KURULAMADI), hata(e))
             return
         self.test_K, self.test_takimli, self.t_test = K, takimli, time.time()
-        veri = (json.loads(json.dumps(K.kadro)), K.sure, K.awp)
+        fn, veri = self._deneme_isi(K)
         tohum = list(range(n + 1))                      # 0 = hatasız başlangıç
-        self.isler = [self.ana._havuz().submit(isci.mac_deneme, *veri, tohum[i:i + 3]) for i in range(0, n + 1, 3)]
+        self.isler = [self.ana._havuz().submit(fn, *veri, tohum[i:i + 3]) for i in range(0, n + 1, 3)]
         self.cubuk.setRange(0, len(self.isler))
         self.cubuk.setValue(0)
         self.cubuk.setFormat(C("{n} deneme", n=n) + ": %p%")
         self.cubuk.show()
         self.b_test.setText(C("Denemeyi durdur"))
         QTimer.singleShot(300, self._test_izle)
+
+    @staticmethod
+    def _deneme_isi(K):
+        """Arka planda çağrılacak işlev ve tohumlardan önceki değişkenleri."""
+        return isci.mac_deneme, (json.loads(json.dumps(K.kadro)), K.sure, K.awp)
 
     def test_dur(self):
         """Başlamamış denemeleri iptal et; bitenlerle sonuç gösterilir."""

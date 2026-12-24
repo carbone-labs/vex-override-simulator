@@ -36,10 +36,12 @@ STARTS = [(-1.448, -1.372, 0.0), (-1.0, -0.6, math.pi / 2), (1.448, 1.372, math.
 
 
 class Arena:
-    def __init__(self, robots=("assembly2",), pieces=True, visual=True, dt=0.002, starts=None, extra_bodies=(), spec_hook=None, tum_saha=False, **robot_kw):
+    def __init__(self, robots=("assembly2",), pieces=True, visual=True, dt=0.002, starts=None, extra_bodies=(), spec_hook=None, tum_saha=False, bos_goal=False, **robot_kw):
         self.dt = dt
         cfg = Config3D(visual=visual)
         lay = json.load(open(os.path.join(ASSETS, "layout.json")))
+        if bos_goal:                         # Skills (RSC4): bütün goal'ler boş başlar
+            lay["items"] = [i for i in lay["items"] if not (i["kind"] == "pin" and any(math.hypot(x - i["pos"][0], y - i["pos"][1]) < .02 for x, y, _ in lay["goals"]))]
         W, B, A = _field(lay, visual), [], []
         if pieces:
             if tum_saha:                     # 2'ye 2 maç: mavi yarıdaki parçalar da serbest

@@ -35,7 +35,7 @@ Değerler: teker turu 219.44 mm (2.75"), iz 374 mm, dingil 152 mm (CAD), oran 1:
 | 5 | `KaldirSol` | Dikey kaldırma sol | 11W, 200 rpm | hayır | tam hız 0.35 m/s (pkg varsayımı) |
 | 6 | `KaldirSag` | Dikey kaldırma sağ | 11W, 200 rpm | **evet** | ayna montaj |
 | 7 | `Kafa` | Kafayı dikleştirme | 11W, 200 rpm | hayır | 1386° = 90° kafa |
-| 8 | `Rulo` | Arka rulo intake | 11W | hayır | bu otonomda kullanılmıyor (pin alma kuralı simülasyonda yok) |
+| 8 | `Rulo` | Arka rulo intake | 11W | hayır | yerde yatan pini kıskaca çeker; simülasyonda yalnız Skills'te çalışır |
 | 10 | `Imu` | Inertial sensör | - | - | |
 | 3 telli A | `PinKiskac` | Pin kıskacı pistonu | - | - | `true` = AÇIK (bırak), `false` = kapalı (tutar, açılışta kapalı) |
 

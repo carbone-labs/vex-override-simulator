@@ -91,6 +91,9 @@ class Ctx:
         r = self.robot
         ort = lambda xs: float(sum(xs)) / len(xs)              # her tikte çok çağrılır: numpy'siz
         motors = [d for d in self.devices if isinstance(d, Motor) and d.hwp]
+        if self.idx in self.match.rulo:
+            v = [d.phys_out for d in self.devices if isinstance(d, Motor) and d.rulo]
+            self.match.rulo[self.idx] = ort(v) if v and self.enabled else 0.0
         cmd = {}
         for s in ("L", "R"):
             ms = [m for m in motors if m.hwp["kind"] == "drive" and m.hwp["side"] == s]
@@ -142,7 +145,8 @@ class Motor:
             ctx.warn(f"PORT{port}: bu portta motor yok (kodda tanımlı)")
         elif self.hwp["cart"] != cart:
             ctx.warn(f"PORT{port}: kodda {cart}, robotta {self.hwp['cart']} kartuş")
-        if self.hwp and self.hwp["kind"] == "none":
+        self.rulo = bool(self.hwp and self.hwp["kind"] == "rulo")      # arka rulo: konumu izlenmez, komutu maça iletilir
+        if self.hwp and self.hwp["kind"] in ("none", "rulo"):
             self.hwp = None
         self.max_dps = CART_RPM[self.hwp["cart"] if self.hwp else cart] * 6.0
         self.vel_pct, self.stopping = 50.0, coast

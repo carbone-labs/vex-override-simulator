@@ -488,6 +488,10 @@ class Runner:
                 r = self.match.result["ittifak"]
                 self.match.log(f"OTONOM BİTTİ: kırmızı {r[1]['puan']} - mavi {r[-1]['puan']}")
                 return
+            if self.match.skills:
+                r = self.match.result
+                self.match.log(f"SKILLS BİTTİ: {r['puan']} puan (" + ("orta alanda bitti" if r["ortada"] else "orta alanda bitmedi") + ")")
+                return
             self.match.log("OTONOM BİTTİ: " + ("AWP KAZANILDI" if self.match.result["awp"] else "AWP YOK (" + "; ".join(self.match.result["neden"]) + ")"))
 
     def kapat(self):

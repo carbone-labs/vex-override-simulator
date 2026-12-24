@@ -22,12 +22,27 @@ def _proje(klasor, veri):
     return Proje(klasor, veri)
 
 
+def skills_kos(R):
+    """60 saniyeyi oynat; programlar bitip sahadaki her şey 2 saniye durunca kalan süreyi beklemeden bitir (sonuç değişmez)."""
+    m, sure, durgun = R.match, R.match.seconds, 0.0
+    try:
+        while not R.over:
+            t = m.t
+            R.tick()
+            durgun = durgun + m.t - t if all(p is None or p.done for p in R.progs) and float(np.abs(m.data.qvel).max()) < .02 else 0.0
+            if durgun > 2.0:
+                m.seconds = m.t
+    finally:
+        m.seconds = sure
+    return m.result
+
+
 def deneme(klasor, veri, kaynaklar, tohumlar):
     """Verilen tohumlarla birer deneme. Model süreç başına bir kez kurulur, sonra yalnız sıfırlanır.
     Dönen: [(tohum, başlangıçlar, sonuç)]"""
     from vexsim.robots.kayitli import surum
     pr = _proje(klasor, veri)
-    anahtar = (tuple((r["robot"], surum(r["robot"])) for r in pr.robotlar), tuple(bool(r.get("on_yukleme")) for r in pr.robotlar), pr.sure, pr.awp)
+    anahtar = (tuple((r["robot"], surum(r["robot"])) for r in pr.robotlar), tuple(bool(r.get("on_yukleme")) for r in pr.robotlar), pr.sure, pr.awp, pr.skills)
     mac = _cache.get(anahtar)
     if mac is None:
         _cache.clear()
@@ -41,7 +56,7 @@ def deneme(klasor, veri, kaynaklar, tohumlar):
         mac.reset(starts)
         try:
             R = pr.kosucu(mac, kaynaklar)
-            res = R.run()
+            res = skills_kos(R) if mac.skills else R.run()
             hatalar = [f"r{i} program hatası: {p.error}" for i, p in enumerate(R.progs) if p and p.error]
             if hatalar:
                 res = dict(res, awp=False, neden=hatalar + list(res.get("neden") or []))
@@ -87,7 +102,9 @@ def ozet(sonuclar):
     def tur(r):                               # ayrıntıdaki sayıları atıp aynı türü say
         a = [re.sub(r"[\d.]+", "#", x.split(": ", 1)[-1]) for x in r.get("ayrinti") or []]
         return a or (r.get("neden") or ["?"])
-    nedenler = Counter(x for r in rs if not r["awp"] for x in tur(r))
+    nom = next((r["puan"] for t, s, r in sonuclar if t == 0), 0)
+    kotu = lambda r: r["puan"] < nom if r.get("skills") else not r["awp"]      # Skills'te AWP yok: hatasız koşudan az puan alan deneme
+    nedenler = Counter(x for r in rs if kotu(r) for x in tur(r))
     return dict(n=n, awp_yuzde=100.0 * sum(r["awp"] for r in rs) / n, puan_ort=float(np.mean([r["puan"] for r in rs])),
                 puan_min=int(min(r["puan"] for r in rs)), puan_max=int(max(r["puan"] for r in rs)),
                 nedenler=nedenler.most_common())
@@ -160,6 +177,9 @@ def video(klasor, veri, kaynaklar, yol, starts=None, fps=30):
 
 def durum_yazisi(mac):
     from uygulama.adlar import YER
+    if mac.skills:
+        tg = " ".join(f"{YER[n]}:{ {1: 'kırmızı', -1: 'mavi'}.get(v, 'nötr')}" for n, v in mac.toggles.items())
+        return f"SKILLS  t = {mac.t:5.2f} / {mac.seconds:.0f} s  |  toggle {tg}  |  orta alanda: {'evet' if mac.ortada else 'hayır'}  |  puan {mac.points()}"
     h, g = mac.awp_counts()
     tg = " ".join(f"{YER[n]}:{'KIRMIZI' if mac.toggles[n] == 1 else 'nötr'}" for n in ("left", "bottom"))
     s = f"t = {mac.t:5.2f} / {mac.seconds:.0f} s  |  toggle {tg}  |  yarım {h}/{mac.cfg.awp_halves}, goal {g}/{mac.cfg.awp_goals}  |  puan {mac.points()}"

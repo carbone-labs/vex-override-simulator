@@ -15,6 +15,12 @@ Kurallı olanlar:
   - AXON kavrama : ön yükleme pin'i kafaya kaynaklı (AXON'un kıskaç mekanizması pkg'de de kurallı).
   - goal'e oturma : kıskaç açıldığında pin goal ekseninde 14 mm içinde, robot 38 mm/s'den yavaşsa,
     kafa dikse ve pin goal'in üstündeyse pin goal'e oturur; yoksa sahaya fiziksel olarak düşer.
+  - AXON arka rulo (yalnız Skills): yatan pin'i alma kuralı pkg/vex3d/env3d.py _intake ile aynı eşiklerdedir (kafa yatık, kaldırma
+    aşağıda, pin robot ekseninde). Pin kıskaca varınca kod kıskacı kapatmalıdır. Bardaktaki pin tek başına alınamaz: rulo yalnız yerde
+    yatan pini alır, kıskaç bardaklı pini bardağıyla birlikte alır (kullanıcı kararı, 2026-12-25).
+  - Skills (RSC1-RSC5, skills=True): 60 s, tek robot, sahanın tamamı açık (çizgi kuralı ve AWP yok), goal'ler boş başlar.
+    Kırmızı/mavi yarım kendi renginin çeyreğinde ya da ortada 5; sarı yarım çeyreğin toggle'ı çeyreğin rengindeyse (orta goal'de
+    robot maçı orta alanda bitirirse) 10; orta alanda bitirmek 8. Çarpılan toggle bulunduğu çeyreğin rengine döner.
   - AWP : kendi taraftaki 4 çeyrek goal'ünde >= 6 görünen yarım ve >= 2 goal'de >= 2'şer yarım; ceza yok; bitişte duvara temas yok.
 """
 import math
@@ -34,6 +40,9 @@ ITTIFAK = {RED: "kırmızı", BLUE: "mavi"}
 CIZGI = .045                   # otonom çizgisi: |x+y| <= 45 mm bant (saha CAD'indeki iki beyaz bandın dış kenarları)
 ORTA_SAHA = .612               # orta saha: |x|+|y| <= 612 mm (bantların dış kenarı)
 BONUS = 12
+ORTA_IC = .584                 # Skills'te "orta alanda bitirmek" bantların iç kenarından ölçülür (Midfield tanımı): |x|+|y| <= 584 mm
+ORTA_PUAN = 8                  # RSC3: maçı orta alanda bitiren robot
+SKILLS_S = 60.0
 TG_AXLE = (1.806, .336)        # toggle ekseni: duvar merkezinden uzaklık ve yükseklik (m), pkg çubuğuyla aynı yer
 TG_FACE = .0596                # üçgen kenarı (Ek A: kesit yüksekliği 51,6 mm -> eşkenar kenar 59,6 mm), uzunluk 660,2 mm
 TG_LEN = .6602
@@ -76,10 +85,13 @@ AWP_ESIK = {"6/2": (6, 2), "7/3": (7, 3)}          # SC8: normal etkinlik / Dün
 
 
 class Match:
-    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002, awp="6/2", ittifak=None):
+    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002, awp="6/2", ittifak=None, skills=False):
         """ittifak: robot başına RED/BLUE; verilmezse hepsi kırmızı (tek ittifaklı proje)."""
         self.alliance = list(ittifak or [RED] * len(robots))
         self.ikili = BLUE in self.alliance              # karşılaşma: iki ittifak da sahada
+        self.skills = skills
+        if skills and (len(robots) != 1 or self.ikili):
+            raise ValueError("Skills'te sahada tek robot olur (kırmızı)")
         self.cfg = c = Config3D()
         c.awp_halves, c.awp_goals = AWP_ESIK[awp]
         tut = {rn: tutucu(rn) for rn in set(robots)}
@@ -97,7 +109,10 @@ class Match:
                           f'mass="{c.pin_mass}" rgba="0 0 0 0" class="obj"/>{_halves(it, visual)}</body>')
             self.pre[i] = dict(name=n, kind="pin", owner=i, halves=list(it["halves"]), grip=np.zeros(3))
         # tutulabilen parçalar: ön yüklemeler (yalnız sahibi) ve sahadaki serbest bardak + pin yığınları (her robot)
-        self.items = [self.pre[i] for i in sorted(self.pre)] + _stacks(_layout(), self.ikili)
+        self.items = [self.pre[i] for i in sorted(self.pre)] + _stacks(_layout(), self.ikili or skills)
+        self.rulo = {i: 0.0 for i, rn in enumerate(robots) if skills and rn == "axon"}      # arka rulo komutu (-1..1); + içeri
+        if self.rulo:
+            self.items += _yatan_pinler(_layout())
 
         def hook(spec, prefix):
             for i, rn in enumerate(robots):
@@ -123,7 +138,7 @@ class Match:
 
         bodies += [_toggle_xml(n, visual) for n in TOGGLES]
         self.arena = a = Arena(robots, pieces=True, visual=visual, dt=dt, starts=starts, extra_bodies=bodies, spec_hook=hook,
-                               tum_saha=self.ikili)
+                               tum_saha=self.ikili or skills, bos_goal=skills)
         self.model, self.data, self.robots = a.model, a.data, a.robots
         m = self.model
         for n in TOGGLES:                               # pkg'nin sabit sarı çubuğu yerine menteşeli toggle
@@ -194,7 +209,7 @@ class Match:
         a, m, d = self.arena, self.model, self.data
         a.reset(starts or a.starts)
         for it in self.items:
-            it.update(state="field", holder=None, muaf=set())
+            it.update(state="field", holder=None, muaf=set(), ters=False)
             d.eq_active[it["otur"]] = 0
         for gl in self.goals:
             gl["muaf"] = set()
@@ -214,7 +229,7 @@ class Match:
         self.toggles = {n: NEUTRAL for n in TOGGLES}
         self.stack = {g["name"]: [] for g in self.goals}
         self.goal_top = {g["name"]: None for g in self.goals}       # goal'deki en üst pin'in merkez yüksekliği
-        for n in ("neu_left", "center", "neu_bottom", "neu_top", "neu_right"):     # maç başında goal'lerde duran sarı pin'ler
+        for n in () if self.skills else ("neu_left", "center", "neu_bottom", "neu_top", "neu_right"):     # maç başında goal'lerde duran sarı pin'ler
             self.stack[n].append(["Y"])                 # görünen yarım: üstteki (alttaki goal'ün içinde)
             self.goal_top[n] = next(g["h"] for g in self.goals if g["name"] == n) + .0015
         self.seated = []                # (pin sözlüğü, hedef konum)
@@ -225,7 +240,10 @@ class Match:
         self.touch_rr = 0.0             # iki robotun temas süresi (s)
         self._degdi = set()             # (robot, gövde, sabit geom): günlüğe yazılmış temaslar
         self.touched = {}               # (robot, nesne) -> ilk temas anı
+        self.besle = {i: None for i in self.rulo}       # rulodaki pin: dict(it, y=robot eksenindeki yeri, z, ters)
+        self.rulo = {i: 0.0 for i in self.rulo}
         self.t, self.ended = 0.0, False
+        self.ortada = False             # Skills: robot şu an orta alanda mı
         self.result = None
         self._carpisma()
         self.start_issues = self.start_rules()
@@ -253,6 +271,8 @@ class Match:
                     c, f = 0, 0
                 else:
                     c, f = STACKBIT | (hep & ~(BODYB[i] | GRIPB[i])), 2 | 4 | GOALBIT | STACKBIT
+            elif it["state"] == "rulo":
+                c = f = 0
             else:
                 it["muaf"] = muafiyet(it["muaf"], self.data.xpos[it["body"]][:2],
                                       lambda i: self.claw[i]["open"] and self.claw[i]["held"] is None)
@@ -273,7 +293,10 @@ class Match:
         Rh = d.xmat[hb].reshape(3, 3)
         if snap:
             q, Rq = np.zeros(4), np.zeros(9)
-            mujoco.mju_mulQuat(q, d.xquat[hb], H["quat"])
+            hq = np.array(H["quat"], float)
+            if it["ters"]:                                       # pin'in halves[0] ucu aşağı bakacak
+                mujoco.mju_mulQuat(hq, np.array(H["quat"], float), np.array([0, 1.0, 0, 0]))
+            mujoco.mju_mulQuat(q, d.xquat[hb], hq)
             mujoco.mju_quat2Mat(Rq, q)
             d.qpos[it["q"]:it["q"] + 3] = d.xpos[hb] + Rh @ H["pos"] - Rq.reshape(3, 3) @ it["grip"]
             d.qpos[it["q"] + 3:it["q"] + 7] = q
@@ -385,8 +408,58 @@ class Match:
                 if (x > .5) != acik and abs(x - .5) > .05:
                     self.claw_command(i, x > .5)
 
+    def _rulo_adimi(self, i, dt):
+        """AXON arka rulo: hizalı yatan pini içeri çeker, kıskaca kadar taşır (pkg/vex3d/env3d.py _intake ile aynı eşikler)."""
+        c, d, cmd, f = self.cfg, self.data, self.rulo[i], self.besle[i]
+        r = self.robots[i]
+        pos, yaw = r.pose()
+        pos = pos[:2]
+        fwd, right = np.array([math.cos(yaw), math.sin(yaw)]), np.array([math.sin(yaw), -math.cos(yaw)])
+        yatik = float(d.qpos[r.mech["lift"]["q"]]) <= .01 and float(d.qpos[r.mech["pitch"]["q"]]) <= .04
+        if f is None:
+            hiz = abs(float(d.qvel[r.vadr:r.vadr + 2] @ fwd))
+            if cmd < .3 or self.claw[i]["held"] is not None or not yatik or hiz > .235:
+                return
+            for it in self.items:
+                if it["state"] != "field" or it["kind"] != "pin" or it["owner"] is not None:
+                    continue
+                pc, ax = self.item_center(it)
+                rel, along = pc[:2] - pos, float(ax[:2] @ fwd)
+                if pc[2] <= .1 and -.33 < rel @ fwd < -.178 and abs(rel @ right) < c.intake_halfwidth and abs(along) > c.intake_angle:
+                    it.update(state="rulo", holder=i, ters=along < 0)
+                    self.besle[i] = dict(it=it, y=float(rel @ fwd), z=float(pc[2]), geldi=False)
+                    self.log(f"r{i}: {it['name']} ruloya girdi")
+                    return
+            return
+        it = f["it"]
+        if not yatik or (cmd < 0 and f["y"] <= -.32):                          # kafa/kaldırma erken kalktı ya da rulo pini geri attı
+            it.update(state="field", holder=None, ters=False)
+            self.besle[i] = None
+            self.log(f"r{i}: {it['name']} rulodan düştü" + ("" if yatik else " (kafa ya da kaldırma erken kalktı)"))
+            return
+        if abs(cmd) >= .3:
+            f["y"] = min(CLAW[1], f["y"] + math.copysign(c.roller_speed * dt, cmd))
+        if f["y"] >= CLAW[1] and not f["geldi"]:
+            f["geldi"] = True
+            self.log(f"r{i}: {it['name']} kıskaca ulaştı" + ("" if self.claw[i]["open"] else ", ama kıskaç kapalı (önce açılmalı)"))
+        k = min(1.0, max(0.0, (f["y"] + .28) / (CLAW[1] + .28)))
+        a = yaw + (math.pi if it["ters"] else 0.0)
+        z1 = float(self.grip_point(i)[2])
+        d.qpos[it["q"]:it["q"] + 7] = [*(pos + f["y"] * fwd), f["z"] + (z1 - f["z"]) * k,
+                                      math.sqrt(.5), -math.sin(a) * math.sqrt(.5), math.cos(a) * math.sqrt(.5), 0]   # +z -> (cos a, sin a, 0)
+        d.qvel[it["v"]:it["v"] + 6] = 0
+
     def _try_grab(self, i):
         """Kıskaç kapandı: kabul aralığındaki yığın/pin kavranır (SG6: elde başka parça yokken)."""
+        f = self.besle.get(i)
+        if f is not None:
+            if f["geldi"]:
+                self.besle[i] = None
+                self._grab(i, f["it"], snap=True)
+                self.log(f"r{i}: {f['it']['name']} kavrandı (arka rulodan)")
+            else:
+                self.log(f"r{i}: kıskaç kapandı, {f['it']['name']} henüz kıskaca ulaşmamıştı")
+            return
         hp = self.grip_point(i)
         speed, pitch = self._robot_state(i)
         best = None
@@ -460,7 +533,7 @@ class Match:
         it["holder"] = None
         what = "pin" if it["kind"] == "pin" else "yığın (bardak + pin)"
         if not ok:
-            it["state"] = "field"
+            it.update(state="field", ters=False)
             self.log(f"r{i}: kıskaç açıldı, {what} OTURMADI -> sahaya düştü ({'; '.join(why)})")
             return
         it.update(state="seated", goal=g["name"])
@@ -468,14 +541,14 @@ class Match:
         n = g["name"]
         if it["kind"] == "pin":
             center = g["h"] + .002                                       # alt yarım goal'ün içinde, üst yarım görünür
-            self.stack[n].append([it["halves"][0]])
+            self.stack[n].append([it["halves"][1 if it["ters"] else 0]])
             msg = ""
         else:
             # bardak alttaki pin'in flanşına oturur; koyu yarısı aşağıdaysa o pin'in üst yarımını örter (SC3: opak içi sayılmaz)
             center = self.goal_top[n] + CUP_HALF + it["grip"][2]
             covered = it["cup_down"] == "dark" and self.stack[n] and self.stack[n][-1]
             if covered:
-                self.stack[n][-1] = []
+                self.stack[n][-1] = self.stack[n][-1][1:]           # yalnız üst yarım örtülür; alttaki bardağın saydam yarısındaki görünür kalır
             self.stack[n].append(list(it["halves"]) if it["cup_up"] == "clear" else [it["halves"][0]])
             msg = ", alttaki pin'in üst yarımı bardağın koyu yarısında kaldı" if covered else ""
         self.goal_top[n] = center
@@ -500,11 +573,15 @@ class Match:
         """Çarpan robot toggle'ı kendi rengine döndürür; durum (renk) açıdan okunur."""
         m = self.model
         for n, t in self.tg.items():
-            if set(self.alliance) != {t["target"]}:          # hepsi zaten bu rengi istiyorsa bakmaya gerek yok
-                hit = self._toggle_touch(n, TG_REACH, atla=t["target"])      # rengi zaten bu yana dönen toggle'a o ittifak bir şey yapmaz
+            if self.skills:                                  # Skills: yalnız çeyreğin kendi rengi işe yarar
+                bak, atla = t["target"] != TG_SIDE[n], None
+            else:                                            # hepsi zaten bu rengi istiyorsa bakmaya gerek yok
+                bak, atla = set(self.alliance) != {t["target"]}, t["target"]
+            if bak:
+                hit = self._toggle_touch(n, TG_REACH, atla=atla)      # rengi zaten bu yana dönen toggle'a o ittifak bir şey yapmaz
                 if hit:
                     i, g = hit
-                    t["target"] = self.alliance[i]
+                    t["target"] = TG_SIDE[n] if self.skills else self.alliance[i]
                     a = self.toggle_angle(n)            # yalnız arkaya: hedef, şimdiki açıdan ileride kalan ilk eşdeğer açı
                     fark = math.remainder(self.tg_angles(n)[t["target"]] - a, 2 * math.pi)
                     t["hedef"] = a + (fark if abs(fark) < TG_TOL else fark % (2 * math.pi))
@@ -558,7 +635,9 @@ class Match:
                 out.append((i, "18\" (457 mm) kutusuna sığmıyor: " + " x ".join(f"{e * 1000:.0f}" for e in ext) + " mm"))
             ctr = (P[:, :2].min(0) + P[:, :2].max(0)) / 2
             qd = self.quadrant(*ctr)
-            if qd not in side[self.alliance[i]]:
+            if self.skills and qd != "left":          # RSC2.1: kırmızı istasyonun yanındaki çeyrek
+                out.append((i, f"Skills'te sol çeyrekte (kırmızı istasyonun yanında) başlamalı ({qd})"))
+            elif qd not in side[self.alliance[i]]:
                 out.append((i, f"kendi çeyreğinde değil ({qd})"))
             if qd in seen:
                 out.append((i, f"r{seen[qd]} ile aynı çeyrekte ({qd})"))
@@ -640,7 +719,7 @@ class Match:
 
     def _cizgi_kurali(self, g1, g2, r1, r2):
         """SG7: karşı taraftaki karoya, parçaya, saha öğesine ya da (temas onun tarafındaysa) rakip robota değmek ihlaldir."""
-        if len(self.ihlal) == len(set(self.alliance)):
+        if self.skills or len(self.ihlal) == len(set(self.alliance)):      # Skills'te robot bütün sahada serbesttir (RSC2)
             return
         m, d = self.model, self.data
         P = d.contact.pos[:len(g1)]
@@ -687,6 +766,8 @@ class Match:
 
     def goal_score(self, g, alliance=RED):
         """Goal'deki GÖRÜNEN yarımlardan bu ittifakın puanı ve yarım sayısı (SC3, SC5)."""
+        if self.skills:
+            return self._skills_goal(g)
         pts = halves = 0
         own = "R" if alliance == RED else "B"
         for h in (h for pin in self.stack[g["name"]] for h in pin):
@@ -696,12 +777,27 @@ class Match:
                 pts, halves = pts + 10, halves + 1
         return pts, halves
 
+    def _skills_goal(self, g):
+        """RSC3: goal'deki görünen yarımların puanı ve sayan yarım sayısı."""
+        if g["name"] == "center":
+            ana, sari = ("R", "B"), self.ortada
+        else:
+            taraf = TG_SIDE[WEDGE[g["name"]]]
+            ana, sari = (COLOR[taraf],), self.toggles[WEDGE[g["name"]]] == taraf
+        p = [5 if h in ana else 10 for pin in self.stack[g["name"]] for h in pin if h in ana or (h == "Y" and sari)]
+        return sum(p), len(p)
+
+    def orta_alanda(self, i=0):
+        """SC6: robotun bir parçası orta alanın içinde mi (çarpışma kutularının köşelerinden)."""
+        P = self._corners(i)
+        return bool((np.abs(P[:, 0]) + np.abs(P[:, 1]) <= ORTA_IC).any())
+
     def awp_counts(self, alliance=RED):
         hs = [self.goal_score(g, alliance)[1] for g in self.own[alliance]]
         return sum(hs), sum(h >= 2 for h in hs)
 
     def points(self, alliance=RED):
-        return sum(self.goal_score(g, alliance)[0] for g in self.goals)
+        return sum(self.goal_score(g, alliance)[0] for g in self.goals) + (ORTA_PUAN if self.skills and self.ortada else 0)
 
     # ------------------------------------------------------------------ adım
     def step(self, seconds=0.01):
@@ -719,10 +815,11 @@ class Match:
                     continue
                 q = d.qpos[p["q"]:p["q"] + 3]
                 d.qpos[p["q"]:p["q"] + 3] = q + np.clip(target - q, -a.dt, a.dt)
-                d.qpos[p["q"] + 3:p["q"] + 7] = [1, 0, 0, 0]
+                d.qpos[p["q"] + 3:p["q"] + 7] = [0, 1, 0, 0] if p["ters"] else [1, 0, 0, 0]
                 d.qvel[p["v"]:p["v"] + 6] = 0
                 if np.abs(d.qpos[p["q"]:p["q"] + 3] - target).max() < 1e-6:
                     self.model.eq_data[p["otur"], 3:6] = target
+                    self.model.eq_data[p["otur"], 6:10] = [0, 1, 0, 0] if p["ters"] else [1, 0, 0, 0]
                     d.eq_active[p["otur"]] = 1
         self.t = a.t
         self._motorlu_kiskac()
@@ -736,13 +833,19 @@ class Match:
                 c["close_t"] = None
                 if c["held"] is None:
                     self._try_grab(i)
+        for i in self.rulo:
+            self._rulo_adimi(i, seconds)
         mujoco.mj_kinematics(self.model, d)
         self._carpisma()
         self._check_toggles()
         self._check_rules()
+        if self.skills:
+            self.ortada = self.orta_alanda()
 
     def finish(self):
         """Otonom bitişi: toggle'lar SC4'e göre, AWP ve puan."""
+        if self.skills:
+            self.ortada = self.orta_alanda()
         for n in self.tg:
             st = self.toggle_state(n, contact_check=True)
             if st != self.toggles[n]:
@@ -755,6 +858,8 @@ class Match:
                            pin={self.robots[i].name: p["state"] for i, p in self.pre.items()},
                            yigin={it["name"]: it["state"] for it in self.items if it["kind"] == "stack" and it["state"] != "field"},
                            temas={f"{self.robots[i].name}: {n}": t for (i, n), t in sorted(self.touched.items(), key=lambda z: z[1])})
+        if self.skills:
+            self.result.update(skills=True, ortada=self.ortada, toggle={n: v for n, v in self.toggles.items() if v == TG_SIDE[n]})
         if self.ikili:
             self.result.update(ittifak=sonuc, **self._bonus(sonuc))
         self.ended = True
@@ -774,6 +879,9 @@ class Match:
         ceza += sg1
         for c in ceza:
             self.log(("CEZA: " if not self.ikili else f"CEZA ({ITTIFAK[al]}): ") + c)
+        if self.skills:                                 # AWP yok; ceza varsa neden olarak yazılır
+            return dict(awp=False, yarim=sum(self.goal_score(q)[1] for q in self.goals), goal=sum(self.goal_score(q)[1] > 0 for q in self.goals),
+                        puan=self.points(al), ceza=ceza, neden=["CEZA: " + c for c in ceza], ihlal=bool(sg1))
         why = []
         if h < self.cfg.awp_halves:
             why.append(f"yarım {h}/{self.cfg.awp_halves}")
@@ -840,6 +948,12 @@ def _stacks(lay, tum_saha=False):
         out.append(dict(name=f"stack{p['id']}", kind="stack", owner=None, halves=[p["halves"][up], p["halves"][1 - up]],
                         grip=np.array([0.0, 0.0, pp[2] - cp[2] - .001]), cup_up=cup["halves"][cu], cup_down=cup["halves"][1 - cu]))
     return out
+
+
+def _yatan_pinler(lay):
+    """Yerde yan yatan tek pinler (dört yıldız kümesi): AXON'un arka rulosuyla alınabilir."""
+    return [dict(name=f"pin{p['id']}", kind="pin", owner=None, halves=list(p["halves"]), grip=np.zeros(3))
+            for p in lay["items"] if p["kind"] == "pin" and abs(p["axis"][2]) < .5]
 
 
 def _layout():

@@ -132,7 +132,7 @@ class RobotPanel(QFrame):
 
 # =============================================================================== yeni proje
 class YeniProjeDialog(QDialog):
-    def __init__(self, parent):
+    def __init__(self, parent, skills=False):
         super().__init__(parent)
         self.setWindowTitle(C("Yeni proje"))
         f = QFormLayout(self)
@@ -141,6 +141,10 @@ class YeniProjeDialog(QDialog):
         self.dil = QComboBox()
         self.dil.addItems(["VEXcode C++", "VEXcode Python"])
         f.addRow(C("Dil"), self.dil)
+        self.mod = QComboBox()
+        self.mod.addItem(C("Maç otonomu (15 saniye)"), "")
+        self.mod.addItem(C("Skills otonomu (60 saniye, tek robot)"), "skills")
+        f.addRow(C("Otonom türü"), self.mod)
         self.awp = QComboBox()
         self.awp.addItem(C("6 yarım, 2 goal (normal etkinlik)"), "6/2")
         self.awp.addItem(C("7 yarım, 3 goal (Dünya Şampiyonası'na doğrudan eleme)"), "7/3")
@@ -160,6 +164,9 @@ class YeniProjeDialog(QDialog):
                 h.addWidget(w)
             f.addRow(f"Robot r{i}", h)
             self.satirlar.append((rb, tb, pb))
+        self.mod.currentIndexChanged.connect(self._mod_degisti)
+        if skills:
+            self.mod.setCurrentIndex(self.mod.findData("skills"))
         f.addRow(QLabel(C("Taraf: sağ = alt duvar, sol = sol duvar (kırmızı ittifak). Kılavuz (SG1): her çeyrekte bir robot.\n"
                         "Kod şablonu robotun port yapılandırmasıyla gelir (otonom/PORTLAR.md).\n"
                         "Başlangıç konumları kurala uygun varsayılan yere konur; sahada sürükleyerek ayarlayın.")))
@@ -167,6 +174,20 @@ class YeniProjeDialog(QDialog):
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         f.addRow(bb)
+
+    def _mod_degisti(self):
+        """Skills: tek robot, kırmızı istasyonun yanındaki (sol) çeyrekte başlar; AWP yok."""
+        sk = self.mod.currentData() == "skills"
+        self.awp.setEnabled(not sk)
+        rb, tb, pb = self.satirlar[0]
+        tb.setCurrentIndex(tb.findData("sol" if sk else "sağ"))
+        tb.setEnabled(not sk)
+        for w in self.satirlar[1]:
+            w.setEnabled(not sk)
+        if sk:
+            pb.setChecked(pb.isEnabled())             # RSC2.3: Skills'te ön yükleme pin'i kullanılır
+        if not sk:
+            self._pin(self.satirlar[1][0], self.satirlar[1][2])
 
     def _pin(self, rb, pb):
         r = self.robotlar[rb.currentIndex()] if rb.currentIndex() < len(self.robotlar) else None
@@ -181,7 +202,8 @@ class YeniProjeDialog(QDialog):
                       ("axon", "sağ"): (0.91, -1.59, 90.0), ("axon", "sol"): (-1.59, 0.91, 0.0)}
         robotlar, sayac = [], {}
         uz = "py" if self.dil.currentIndex() == 1 else "cpp"
-        for rb, tb, pb in self.satirlar:
+        sk = self.mod.currentData() == "skills"
+        for rb, tb, pb in self.satirlar[:1] if sk else self.satirlar:
             if rb.currentIndex() >= len(self.robotlar):
                 continue
             r = self.robotlar[rb.currentIndex()]
@@ -189,7 +211,8 @@ class YeniProjeDialog(QDialog):
             x, y, a = varsayilan.get((r, tb.currentData())) or kayitli.baslangic(r, tb.currentData())
             robotlar.append(dict(robot=r, taraf=tb.currentData(), baslangic=dict(x=x, y=y, yon_derece=a),
                                  on_yukleme=pb.isChecked(), kod=f"{r}{'' if sayac[r] == 1 else sayac[r]}_main.{uz}", dil=uz, gorev=""))
-        return dict(ad=self.ad.text().strip() or C("Yeni otonom"), surum=1, oyun="override", sure_s=15, awp=self.awp.currentData(), robotlar=robotlar)
+        return dict(ad=self.ad.text().strip() or C("Yeni otonom"), surum=1, oyun="override", sure_s=60 if sk else 15,
+                    **(dict(mod="skills") if sk else dict(awp=self.awp.currentData())), robotlar=robotlar)
 
 
 def sablon(robot, taraf):
@@ -303,30 +326,34 @@ class TestPenceresi(QDialog):
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 20, 24, 20)
         nom = next((r for t, s, r in self.sonuclar if t == 0), None)
-        renk = tema.IYI if oz["awp_yuzde"] >= 95 else (tema.UYARI if oz["awp_yuzde"] >= 80 else tema.HATA)
-        bas = QLabel(C("AWP başarısı: %{n}", n=f"{oz['awp_yuzde']:.0f}"))
+        sk = pr.skills
+        tam = lambda r: r["puan"] >= nom["puan"] if sk and nom else r["awp"]          # Skills: hatasız koşunun puanına ulaşan deneme
+        yuzde = 100 * sum(tam(r) for t, s, r in self.sonuclar if t) / max(1, oz["n"]) if sk else oz["awp_yuzde"]
+        renk = tema.IYI if yuzde >= 95 else (tema.UYARI if yuzde >= 80 else tema.HATA)
+        bas = QLabel(C("Ortalama {o} puan, tam puan alan deneme: %{n}", o=sayi(oz["puan_ort"], 1), n=f"{yuzde:.0f}") if sk
+                     else C("AWP başarısı: %{n}", n=f"{oz['awp_yuzde']:.0f}"))
         bas.setFont(tema.baslik(30))
         bas.setStyleSheet(f"color:{renk}")
         v.addWidget(bas)
         v.addWidget(QLabel(C("{n} deneme, başlangıç hatası ±{cm} cm, ±{a}°", n=oz["n"], cm=f"{isci.JITTER[0] * 100:.0f}", a=f"{math.degrees(isci.JITTER[1]):.0f}") + "\n"
                            + C("Puan: ortalama {o}, en az {a}, en çok {b}", o=sayi(oz["puan_ort"], 1), a=oz["puan_min"], b=oz["puan_max"]) + "\n"
-                           + C("Hatasız çalışma: {awp}, {p} puan", awp=C("AWP") if nom and nom["awp"] else C("AWP yok"), p=nom["puan"] if nom else "-")))
+                           + (C("Hatasız çalışma: {p} puan", p=nom["puan"] if nom else "-") if sk else C("Hatasız çalışma: {awp}, {p} puan", awp=C("AWP") if nom and nom["awp"] else C("AWP yok"), p=nom["puan"] if nom else "-"))))
         if oz["nedenler"]:
             v.addWidget(QLabel(C("Başarısızlık nedenleri (bir denemede birden çok olabilir):")))
             for n, k in oz["nedenler"]:
                 v.addWidget(QLabel("    " + C("{neden}: {k} deneme", neden=okunur(n, ana.robot_adi, ROBOT_AD), k=k)))
         v.addWidget(QLabel(C("Bir satıra çift tıklayın: o denemeyi aynı başlangıç hatasıyla sahada izleyin.")))
         tb = QTableWidget(len(self.sonuclar), 5)
-        tb.setHorizontalHeaderLabels([C(x) for x in ("Deneme", "AWP", "Puan", "Yarım / goal", "Neden")])
+        tb.setHorizontalHeaderLabels([C(x) for x in ("Deneme", "Orta alan" if sk else "AWP", "Puan", "Yarım / goal", "Neden")])
         tb.verticalHeader().hide()
         tb.horizontalHeader().setSectionResizeMode(4, QHeaderView.Stretch)
         for row, (t, s, r) in enumerate(self.sonuclar):
-            vals = [C("hatasız") if t == 0 else f"#{t}", C("evet") if r["awp"] else C("HAYIR"), str(r["puan"]),
+            vals = [C("hatasız") if t == 0 else f"#{t}", C("evet") if r.get("ortada" if sk else "awp") else C("HAYIR"), str(r["puan"]),
                     f"{r.get('yarim', '-')} / {r.get('goal', '-')}", "; ".join(okunur(x, ana.robot_adi, ROBOT_AD) for x in (r.get("neden") or []) + (r.get("ayrinti") or []))]
             for c, val in enumerate(vals):
                 it = QTableWidgetItem(val)
                 it.setFlags(it.flags() & ~Qt.ItemIsEditable)
-                if not r["awp"]:
+                if not tam(r):
                     it.setBackground(QColor(tema.HATA_ARKA))
                 tb.setItem(row, c, it)
         tb.cellDoubleClicked.connect(lambda row, _: self._izle(row))
@@ -341,7 +368,7 @@ class TestPenceresi(QDialog):
 
 
 # =============================================================================== ana pencere
-SAYFALAR = (("ana", "Ana sayfa"), ("kod", "Kod"), ("mac", "Maç"), ("ur", "AWP üretici"), ("rob", "Robotlar"), ("tak", "Takımlar"))
+SAYFALAR = (("ana", "Ana sayfa"), ("kod", "Kod"), ("mac", "Maç"), ("sk", "Skills"), ("ur", "AWP üretici"), ("rob", "Robotlar"), ("tak", "Takımlar"))
 ALT_SAYFALAR = (("kil", "Kılavuz"), ("ay", "Ayarlar"))
 
 
@@ -422,6 +449,7 @@ class Ana(Oynatici, QMainWindow):
         act("robot", "Robot ekle (CAD'den)...", "Ctrl+Shift+N", self.robot_ekle)
         act("uret", "AWP kodu üret...", "Ctrl+G", self.awp_uret)
         act("mac", "2'ye 2 maç...", "Ctrl+M", self.mac_ac)
+        act("skills", "Skills...", "Ctrl+K", lambda: self.sayfa("sk"))
         act("takim", "Takımlar...", "Ctrl+T", self.takimlar)
         act("kilavuz", "Kılavuz", "F1", lambda: self.sayfa("kil"))
         self.a_calis = act("calis", "Çalıştır", "F5", lambda: self._kisayol("calistir"), "Kodu derle, baştan başlat")
@@ -658,8 +686,8 @@ class Ana(Oynatici, QMainWindow):
             return False
         if self.calisiyor:
             self.duraklat_devam()
-        if su == "mac":
-            self._mac_p.oynatmayi_durdur()
+        if su in ("mac", "sk"):
+            self.sayfalar[su].oynatmayi_durdur()
         if ad not in self.sayfalar:
             QApplication.setOverrideCursor(Qt.WaitCursor)
             try:
@@ -683,6 +711,10 @@ class Ana(Oynatici, QMainWindow):
             from uygulama.mac_pencere import MacPenceresi
             self._mac_p = MacPenceresi(self, R, ROBOT_AD)
             return self._mac_p
+        if ad == "sk":
+            from uygulama.skills_pencere import SkillsPenceresi
+            self._skills_p = SkillsPenceresi(self, R, ROBOT_AD)
+            return self._skills_p
         if ad == "ur":
             from uygulama.uretici_pencere import UreticiPenceresi
             self._uretici = UreticiPenceresi(self, R, ROBOT_AD, tutucu, PROJELER)
@@ -693,10 +725,14 @@ class Ana(Oynatici, QMainWindow):
         from uygulama import sayfalar
         return dict(ana=sayfalar.AnaSayfa, rob=sayfalar.Robotlar, kil=sayfalar.Kilavuz, ay=sayfalar.Ayarlar)[ad](self)
 
+    def mac_sayfalari(self):
+        """Açılmış Maç ve Skills sayfaları."""
+        return [w for w in (getattr(self, "_mac_p", None), getattr(self, "_skills_p", None)) if w is not None]
+
     def _kisayol(self, ad):
         """F5 ve F6 açık sayfanın maçına uygulanır."""
-        if self.acik_sayfa == "mac":
-            getattr(self._mac_p, dict(calistir="basla").get(ad, ad))()
+        if self.acik_sayfa in ("mac", "sk"):
+            getattr(self.sayfalar[self.acik_sayfa], dict(calistir="basla").get(ad, ad))()
         else:
             if self.acik_sayfa != "kod":
                 self.sayfa("kod")
@@ -705,7 +741,7 @@ class Ana(Oynatici, QMainWindow):
     def yeniden_kur(self):
         """Dil ya da görünüm değişti: pencereyi aynı proje ve sahayla yeniden kur. False: vazgeçildi ya da iş sürüyor."""
         u = getattr(self, "_uretici", None)
-        if self.mesgul() or u is not None and u.suruyor() or getattr(self, "_mac_p", None) is not None and self._mac_p.isler:
+        if self.mesgul() or u is not None and u.suruyor() or any(w.isler for w in self.mac_sayfalari()):
             QMessageBox.information(self, C("Meşgul"), C("Bir arka plan işi sürüyor. Bitince ya da durdurunca yeniden deneyin."))
             return False
         if not self._kayit_sor() or "tak" in self.sayfalar and not self.sayfalar["tak"].birak():
@@ -760,6 +796,8 @@ class Ana(Oynatici, QMainWindow):
     _serit_adi = _robot_adi
 
     def _toggle_gruplari(self):
+        if self.pr.skills:
+            return [(C("Toggle'lar"), ("left", "bottom", "right", "top"))]
         return [(C("Alt toggle"), ("bottom",)), (C("Sol toggle"), ("left",))]
 
     # ------------------------------------------------------------------ proje
@@ -777,7 +815,7 @@ class Ana(Oynatici, QMainWindow):
             pr.baslangiclar()
             AWP_ESIK[pr.awp]
             robot_ayni = eski is not None and [(r["robot"], bool(r.get("on_yukleme"))) for r in eski.robotlar] == \
-                [(r["robot"], bool(r.get("on_yukleme"))) for r in pr.robotlar] and eski.sure == pr.sure and not getattr(self, "model_eski", False)
+                [(r["robot"], bool(r.get("on_yukleme"))) for r in pr.robotlar] and (eski.sure, eski.skills) == (pr.sure, pr.skills) and not getattr(self, "model_eski", False)
             if not robot_ayni:
                 self.sb.showMessage(C("Saha ve robotlar kuruluyor..."))
                 QApplication.processEvents()
@@ -793,6 +831,9 @@ class Ana(Oynatici, QMainWindow):
         for a_, eylem in self.a_awp.items():
             eylem.setChecked(a_ == pr.awp)
         self.b_awp.setText(C("AWP eşiği") + " " + pr.awp)
+        self.b_awp.setVisible(not pr.skills)
+        for eylem in self.a_awp.values():
+            eylem.setEnabled(not pr.skills)
         if mac is not None:
             self.mac = mac
             self.saha.mac_ayarla(self.mac)
@@ -892,8 +933,8 @@ class Ana(Oynatici, QMainWindow):
             if self.proje_ac(d):
                 self.sayfa("kod")
 
-    def yeni_proje(self):
-        dlg = YeniProjeDialog(self)
+    def yeni_proje(self, skills=False):
+        dlg = YeniProjeDialog(self, skills)
         if dlg.exec() != QDialog.Accepted:
             return
         veri = dlg.veri()
@@ -936,7 +977,7 @@ class Ana(Oynatici, QMainWindow):
         if not ok:
             return
         robot_listesi()
-        for ad in ("mac", "ur", "tak", "rob"):                     # yeni robot bu sayfaların listelerinde de görünsün
+        for ad in ("mac", "sk", "ur", "tak", "rob"):                     # yeni robot bu sayfaların listelerinde de görünsün
             w = self.sayfalar.get(ad)
             if w is not None and hasattr(w, "robotlari_tazele"):
                 w.robotlari_tazele(robot_listesi())
@@ -1345,13 +1386,15 @@ class Ana(Oynatici, QMainWindow):
                 self.a_test.setEnabled(True)
                 sonuclar = [x for f, *_ in isler for x in f.result()]
                 oz = isci.ozet(sonuclar)
-                self.sb.showMessage(C("100 deneme bitti ({s} s): AWP %{n}", s=f"{time.time() - self.t_test:.0f}", n=f"{oz['awp_yuzde']:.0f}"), 15000)
+                gecen = f"{time.time() - self.t_test:.0f}"
+                self.sb.showMessage(C("100 deneme bitti ({s} s): ortalama {p} puan", s=gecen, p=sayi(oz["puan_ort"], 1)) if self.test_pr.skills
+                                    else C("100 deneme bitti ({s} s): AWP %{n}", s=gecen, n=f"{oz['awp_yuzde']:.0f}"), 15000)
                 self._test_penceresi = TestPenceresi(self, self.test_pr, sonuclar, oz)
                 self._test_penceresi.show()
             else:
                 self.a_video.setEnabled(True)
                 res = isler[0][0].result()
-                QMessageBox.information(self, C("Video hazır"), f"{isler[0][2]}\n\n" + C("Sonuç: {awp}, {p} puan", awp=C("AWP") if res.get("awp") else C("AWP yok"), p=res.get("puan")))
+                QMessageBox.information(self, C("Video hazır"), f"{isler[0][2]}\n\n" + (C("Sonuç: {p} puan", p=res.get("puan")) if res.get("skills") else C("Sonuç: {awp}, {p} puan", awp=C("AWP") if res.get("awp") else C("AWP yok"), p=res.get("puan"))))
         except Exception as e:
             self.a_test.setEnabled(True)
             self.a_video.setEnabled(True)
@@ -1364,7 +1407,7 @@ class Ana(Oynatici, QMainWindow):
             return
         self.zam.stop()
         self.canli_zam.stop()
-        for w in (getattr(self, "_uretici", None), getattr(self, "_mac_p", None)):
+        for w in (getattr(self, "_uretici", None), *self.mac_sayfalari()):
             if w is not None:
                 w.kapat()
         if self.kos is not None:

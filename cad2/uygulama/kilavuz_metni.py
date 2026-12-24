@@ -33,6 +33,33 @@ The **Timeline** under the field shows what each robot does during the 15 second
 
 Task boundaries are found from the blank lines and comments in your code. If you split your code into one paragraph per task, the labels fit exactly.
 """))),
+    ("skills", dict(
+        tr=("Skills (60 saniye)", """
+Tek robotla oynanan 60 saniyelik otonom. Sol menüdeki **Skills** sayfasında oynatılır: projeyi seç, **Skills'i başlat**. AXON ve Assembly 2 için hazır örnek var; kendininki için aynı sayfadaki **Yeni proje** düğmesini kullan. **Kodu düzenle** projeyi Kod sayfasında açar.
+
+- **Başlangıç:** sol çeyrek (kırmızı istasyonun yanı), 1 kırmızı/sarı ön yükleme pin'i. Bütün goal'ler boş başlar.
+- **Kırmızı ya da mavi yarım, 5 puan:** kendi renginin çeyreğinde ya da orta goal'de.
+- **Sarı yarım, 10 puan:** çeyreğin toggle'ı o çeyreğin rengindeyse. Orta goal'de robot maçı orta alanda bitirirse.
+- **Orta alanda bitirmek, 8 puan.** Robotun bir parçasının beyaz bantların içinde olması yeter.
+- AWP ve otonom çizgisi yoktur; robot bütün sahada gezebilir. Çarptığın toggle bulunduğu çeyreğin rengine döner.
+- Boş goal'e yalnız pin konur; bardak + pin yığını onun üstüne gelir. Bardaktaki pin tek başına alınamaz.
+- AXON yerde yatan pinleri arka rulosuyla (port 8) alır: kafa yatık ve kaldırma aşağıdayken geri geri yanaş, `Rulo.spin(forward)`; pin kıskaca gelince kıskacı kapat.
+
+Henüz yok: yükleyicilerden parça almak, GPS sensörü, Skills kodunu otomatik üretmek.
+"""),
+        en=("Skills (60 seconds)", """
+A 60-second autonomous played with one robot. It is played on the **Skills** page in the left menu: pick a project and press **Start Skills**. There are samples for AXON and Assembly 2; for your own, use the **New project** button on the same page. **Edit code** opens the project on the Code page.
+
+- **Start:** left quadrant (next to the red station), 1 red/yellow preload pin. All goals start empty.
+- **Red or blue half, 5 points:** in a quadrant of its own colour or on the center goal.
+- **Yellow half, 10 points:** if the quadrant's toggle shows the quadrant's colour. On the center goal, if the robot ends in the Midfield.
+- **Ending in the Midfield, 8 points.** Any part of the robot inside the white tape is enough.
+- There is no AWP and no autonomous line; the robot may use the whole field. A toggle you hit turns to the colour of its quadrant.
+- Only a pin can go on an empty goal; a cup + pin stack goes on top of it. A pin cannot be taken out of its cup.
+- AXON picks up pins lying on the floor with its rear roller (port 8): with the head flat and the lift down, back up to the pin and run `Rulo.spin(forward)`; close the claw when the pin reaches it.
+
+Not available yet: taking pieces from the loaders, the GPS sensor, generating Skills code automatically.
+"""))),
     ("kisayol", dict(
         tr=("Kısayollar", """
 | Kısayol | Ne yapar |
@@ -48,6 +75,7 @@ Task boundaries are found from the blank lines and comments in your code. If you
 | Ctrl+Shift+N | CAD'den robot ekle |
 | Ctrl+G | AWP üretici |
 | Ctrl+M | Maç |
+| Ctrl+K | Skills |
 | Ctrl+T | Takımlar |
 | F1 | Kılavuz |
 
@@ -67,6 +95,7 @@ Task boundaries are found from the blank lines and comments in your code. If you
 | Ctrl+Shift+N | Add a robot from CAD |
 | Ctrl+G | AWP generator |
 | Ctrl+M | Match |
+| Ctrl+K | Skills |
 | Ctrl+T | Teams |
 | F1 | Guide |
 

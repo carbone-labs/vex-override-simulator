@@ -142,6 +142,8 @@ def otonom_adaylari(robotlar, taraf):
             try:
                 with open(os.path.join(kok, d, "proje.json"), encoding="utf8") as f:
                     v = json.load(f)
+                if v.get("mod") == "skills":             # Skills tek robotla oynanır, maça girmez
+                    continue
                 for i, r in enumerate(v["robotlar"]):
                     if r["taraf"] == taraf and r["robot"] in robotlar:
                         out.append((f"{v.get('ad') or d}  [{d} / {r['kod']}]", dict(proje=f"{yer}/{d}", sira=i)))

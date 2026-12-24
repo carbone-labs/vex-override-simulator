@@ -8,6 +8,7 @@ from uygulama.adlar import RENK_AD, YER_AD, bas_buyuk, goal_adi, okunur, tur
 from uygulama.dil import C, sayi
 
 TARAF = {1: ("left", "bottom"), -1: ("right", "top")}
+TOGGLE_4 = ("left", "bottom", "right", "top")
 
 
 def yaz(x, metin, stil=None):
@@ -30,7 +31,7 @@ class AwpSatiri(QWidget):
 
     def guncelle(self, s):
         a = s["ittifak"].get(self.al)
-        d = a and (a["yarim"], a["goal"], s["esik"], tuple((n, s["toggles"][n]) for n in TARAF[self.al]))
+        d = a and (a["yarim"], a["goal"], s["esik"], tuple((n, s["toggles"][n]) for n in (TOGGLE_4 if s["skills"] else TARAF[self.al])), s["skills"], s["ortada"])
         if d != self.d:
             self.d = d
             self.update()
@@ -40,7 +41,7 @@ class AwpSatiri(QWidget):
         p.fillRect(self.rect(), QColor(tema.PANEL))
         if self.d is None:
             return
-        y, g, (ny, ng), tg = self.d
+        y, g, (ny, ng), tg, skills, ortada = self.d
         p.setFont(tema.baslik(13, False))
         fm, H, x = p.fontMetrics(), self.height(), 12
 
@@ -50,9 +51,15 @@ class AwpSatiri(QWidget):
             p.drawText(QRectF(x, 0, 200, H), Qt.AlignVCenter, t)
             x += fm.horizontalAdvance(t)
         en = min(18, max(8, (self.width() - 200) // (ny + ng) - 4))
-        metin("AWP")
-        x += 10
-        for k, n in ((y, ny), (g, ng)):
+        if skills:
+            metin(C("{y} yarım", y=y))
+            x += 16
+            metin(C("Orta alanda +8") if ortada else C("Orta alanda değil"), tema.IYI if ortada else tema.SOLUK)
+            x += 16
+        else:
+            metin("AWP")
+            x += 10
+        for k, n in () if skills else ((y, ny), (g, ng)):
             for i in range(n):
                 p.fillRect(QRectF(x, H / 2 - 4, en, 8), QColor(tema.IYI if k >= n else tema.SARI if i < k else tema.BOS))
                 x += en + 4
@@ -146,7 +153,9 @@ class Tabela(QFrame):
         yaz(self.sure, sayi(t, 1))
         yaz(self.sure_alt, C("/ {n} saniye", n=f"{s['sure']:.0f}"))
         a, (ny, ng) = s["ittifak"][1], s["esik"]
-        if s["sonuc"]:
+        if s["skills"]:
+            m, c = self._skills_durumu(s, a, neden)
+        elif s["sonuc"]:
             m, c = (C("AWP kazanıldı"), tema.IYI) if s["sonuc"]["awp"] else (C("AWP yok: {neden}", neden=neden), tema.HATA)
         elif a["ceza"]:
             m, c = C("Ceza var, AWP alınamaz"), tema.HATA
@@ -156,6 +165,13 @@ class Tabela(QFrame):
             m, c = C("AWP için {y} yarım ve {g} dolu goal gerekir", y=ny, g=ng), tema.SOLUK
         yaz(self.durum, m, f"color:{c}")
         self.durum.setToolTip(m)
+
+
+    @staticmethod
+    def _skills_durumu(s, a, neden):
+        if s["sonuc"]:
+            return (neden, tema.HATA) if neden else (C("Skills bitti: {p} puan", p=a["puan"]), tema.IYI)
+        return C("Skills: sarı yarımlar toggle çeyreğin rengindeyken sayılır"), tema.SOLUK
 
 
 class GoalListesi(QWidget):
@@ -168,7 +184,9 @@ class GoalListesi(QWidget):
         self.g = QGridLayout(self)
         self.g.setContentsMargins(16, 12, 16, 12)
         self.g.setHorizontalSpacing(28)
-        self.x = {}
+        self.x, self.adlar, self.skills = {}, [], False
+        self.g.setRowStretch(5, 1)
+        self.g.setColumnStretch(6, 1)
 
     def _satir(self, k, ad):
         if k not in self.x:
@@ -176,16 +194,21 @@ class GoalListesi(QWidget):
             a, b = QLabel(ad), QLabel()
             self.g.addWidget(a, n % 5, n // 5 * 2)
             self.g.addWidget(b, n % 5, n // 5 * 2 + 1)
-            self.g.setRowStretch(5, 1)
-            self.g.setColumnStretch(4, 1)
+            self.adlar.append(a)
             self.x[k] = b
         return self.x[k]
 
     def guncelle(self, s):
+        if s["skills"] != self.skills:                # proje türü değişti: satırları yeniden kur
+            self.skills = s["skills"]
+            for w in (*self.x.values(), *self.adlar):
+                w.hide()
+                w.deleteLater()
+            self.x, self.adlar = {}, []
         for ad, p, yr in s["ittifak"][1]["goller"]:
             yaz(self._satir(ad, bas_buyuk(C("{ad} goal", ad=goal_adi(ad)))), C("{y} yarım, {p} puan", y=yr, p=p),
                 f"color:{tema.IYI if yr >= 2 else tema.YAZI if yr else tema.SOLUK}")
-        for n in TARAF[1]:
+        for n in TOGGLE_4 if s["skills"] else TARAF[1]:
             d = s["toggles"][n]
             yaz(self._satir("tg_" + n, bas_buyuk(C("{yer} toggle", yer=YER_AD(n)))), RENK_AD(d), f"color:{ {1: tema.KIRMIZI_YAZI, -1: tema.MAVI_YAZI}.get(d, tema.UYARI)}")
 

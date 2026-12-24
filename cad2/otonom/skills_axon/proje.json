@@ -1,0 +1,22 @@
+{
+  "ad": "Skills: AXON (60 saniye)",
+  "surum": 1,
+  "oyun": "override",
+  "mod": "skills",
+  "sure_s": 60,
+  "robotlar": [
+    {
+      "robot": "axon",
+      "taraf": "sol",
+      "baslangic": {
+        "x": -1.59,
+        "y": -0.915,
+        "yon_derece": 0.0
+      },
+      "on_yukleme": true,
+      "kod": "axon_main.cpp",
+      "dil": "cpp",
+      "gorev": "3 goal'e pin + yığın; sol ve alt toggle; orta alanda bitiş"
+    }
+  ]
+}

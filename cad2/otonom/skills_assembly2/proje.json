@@ -1,0 +1,22 @@
+{
+  "ad": "Skills: Assembly 2 (60 saniye)",
+  "surum": 1,
+  "oyun": "override",
+  "mod": "skills",
+  "sure_s": 60,
+  "robotlar": [
+    {
+      "robot": "assembly2",
+      "taraf": "sol",
+      "baslangic": {
+        "x": -1.631,
+        "y": -0.05,
+        "yon_derece": 0.0
+      },
+      "on_yukleme": true,
+      "kod": "assembly2_main.cpp",
+      "dil": "cpp",
+      "gorev": "pin + 3 yığın -> kırmızı sol goal; sol toggle; orta alanda bitiş"
+    }
+  ]
+}

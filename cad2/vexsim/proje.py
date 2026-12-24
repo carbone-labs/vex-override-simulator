@@ -2,6 +2,7 @@
 
 proje.json:
   ad, surum, oyun, sure_s, awp ("6/2" ya da "7/3"),
+  mod ("skills": 60 saniyelik Skills otonomu, tek robot; yoksa normal otonom),
   robotlar: [ {robot, taraf, baslangic: {x, y, yon_derece}, on_yukleme, kod, dil, gorev} ]
 Koordinatlar metre; +x sahaya doğru (kırmızı sürücü kutusundan bakış), sağ = y < 0, yön 0° = +x, saat yönünün tersi +.
 """
@@ -61,12 +62,16 @@ class Proje:
 
     @property
     def sure(self):
-        return float(self.veri.get("sure_s", 15))
+        return float(self.veri.get("sure_s", 60 if self.skills else 15))
 
     @property
     def awp(self):
         """AWP eşiği: '6/2' (normal etkinlik) ya da '7/3' (Dünya Şampiyonası'na doğrudan eleme, SC8)."""
         return self.veri.get("awp", "6/2")
+
+    @property
+    def skills(self):
+        return self.veri.get("mod") == "skills"
 
     def yol(self, i):
         return os.path.join(self.klasor, self.robotlar[i]["kod"])
@@ -99,7 +104,7 @@ class Proje:
     def mac(self, visual=True, jitter=None, rng=None):
         from .game import Match
         m = Match([r["robot"] for r in self.robotlar], self.baslangiclar(),
-                  preload=[bool(r.get("on_yukleme")) for r in self.robotlar], visual=visual, seconds=self.sure, awp=self.awp)
+                  preload=[bool(r.get("on_yukleme")) for r in self.robotlar], visual=visual, seconds=self.sure, awp=self.awp, skills=self.skills)
         if jitter:
             m.reset(self.baslangiclar(jitter, rng, [m.duvar_ekseni(i) for i in range(len(self.robotlar))]))
         return m
@@ -134,6 +139,8 @@ class Karsilasma:
     @classmethod
     def projelerden(cls, kirmizi, mavi):
         """İki proje; süre ve AWP eşiği kırmızı projeden."""
+        if kirmizi.skills or mavi.skills:
+            raise ValueError("Skills projesi 2'ye 2 maçta oynatılamaz.")
         return cls([cls.uye(pr, i, al, pr.ad) for pr, al in ((kirmizi, "kirmizi"), (mavi, "mavi")) for i in range(len(pr.robotlar))],
                    kirmizi.sure, kirmizi.awp)
 
@@ -175,7 +182,7 @@ def yerlesim_kontrol(mac):
         P = mac._corners(i)
         if float(np.abs(P[:, :2]).max()) > WALL_FACE:
             uyarilar.append((i, "saha dışına / duvara taşıyor"))
-        if float((mac.alliance[i] * (P[:, 0] + P[:, 1])).max()) > mac.cfg.line_tolerance:
+        if not mac.skills and float((mac.alliance[i] * (P[:, 0] + P[:, 1])).max()) > mac.cfg.line_tolerance:
             uyarilar.append((i, "otonom çizgisini geçiyor (rakip yarı saha)"))
     n = d.ncon
     goruldu = set()

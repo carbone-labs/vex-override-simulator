@@ -117,3 +117,23 @@ Kılavuzdaki SG-1 şeklinde de her çeyrekte duvara dayalı bir robot var. Kural
 7. **Görünürlük:** Goal'in içine giren alt yarım puan almıyor gibi okunuyor. Bu durumda goal'deki her pin 1 yarım mı sayılmalı? Bugün 2 sayılıyor; bu, AWP hesabını değiştirir. Kılavuz şekline bakmadan karar vermek istemiyorum.
 8. **Orta goal:** Orta goal'deki yarımlar AWP'ye sayılsın mı? Kılavuz "karşı taraftaki çeyrekler sayılmaz" diyor; orta goal hiçbir çeyrekte değil.
 9. **Etkinlik türü:** Normal (6/2) ve şampiyona eleme (7/3) seçeneği eklensin mi?
+
+## Skills
+
+60 saniyelik otonom, v2.1 RSC1-RSC5. v2.2'de bu bölüm aynı (25 Aralık 2026'da karşılaştırıldı).
+
+| Konu | Kılavuz | Simülasyon |
+|---|---|---|
+| Süre, robot | 60 s, tek robot | aynı |
+| Başlangıç (RSC2) | Kırmızı istasyonun yanındaki çeyrek, 1 kırmızı/sarı ön yükleme | Sol çeyrek; başka yerde başlarsa ceza yazılır |
+| Saha (RSC4) | Bütün goal'ler boş | aynı; iki yarı sahadaki parçalar da serbest |
+| Kırmızı/mavi yarım | 5; kendi renginin çeyreğinde ya da ortada | aynı |
+| Sarı yarım | 10; toggle çeyreğin rengindeyse, ortada ise robot orta alanda bitirirse | aynı |
+| Orta alan | 8; robotun bir parçası orta alandaysa (bantların iç kenarı) | aynı, \|x\|+\|y\| ≤ 584 mm. İç kenar, ölçülen dış kenardan (612 mm) bant genişliği düşülerek bulundu |
+| Toggle | Robot istediği renge çevirebilir | Çarpılan toggle çeyreğin rengine döner (yalnız o renk puan getirir) |
+| Otonom çizgisi, AWP | Robot başladıktan sonra serbest; AWP yok | denetlenmez |
+| Yerde yatan pin | Robot alabilir | Yalnız AXON'un arka rulosu alır (kural: kafa yatık, pin robotun ekseninde). Şimdilik yalnız Skills'te açık |
+| Bardaktaki pin | - | Tek başına alınamaz; bardağıyla birlikte taşınır (kullanıcı kararı, 25 Aralık) |
+| Yükleyiciler | 7 pin ve 7 bardak, yalnız kırmızı yükleyicilerden | **yok** |
+| GPS | Sahada şerit zorunlu | sensör **yok** |
+| Durma süresi (RSC5) | Eşitlik bozmada kullanılır | **yok** |

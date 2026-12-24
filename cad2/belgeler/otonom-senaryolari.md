@@ -117,3 +117,32 @@ Uygulamada **Aç** ile bu klasörü seçin. İki robot da ön yüklemelidir.
 - **AXON'un mekanizma oranları:** Varsayım (`PORTLAR.md`).
 - **Assembly 2 kıskacı:** CAD'de eyleyici yok; pnömatik kıskaç ve tutma noktası (çene arası) kullanıcı kararıdır.
 - **Yükleme bölgeleri:** Köşelerdeki yükleyiciler (Load Zone) modelde yok. Başlangıç yerleri köşelerden uzak seçildi.
+
+## Skills (60 saniye)
+
+Skills'te bütün goal'ler boş başlar. Boş goal'e yalnız pin konur, yığın (bardak + pin) o pin'in üstüne gelir. Bardaktaki pin tek başına alınamaz. Bu yüzden puanı, robotun kaç goal'e pin götürebildiği belirler.
+
+### AXON: 68 puan (`otonom/skills_axon`)
+
+Üç goal'e birer pin ve üstüne birer sarı/sarı yığın koyar; işi 56. saniyede biter.
+
+| Goal | Alttaki pin | Üstteki yığın |
+|---|---|---|
+| Kırmızı sol | ön yükleme | 712 |
+| Kırmızı alt | yerde yatan 982 | 1126 |
+| Nötr alt | yerde yatan 1003 | 1138 |
+
+- Yatan pinleri **arka rulo** (port 8) alır: kafa yatık, kaldırma aşağıda, robot geri geri pinin eksenine yanaşır. Pin kıskaca gelince kod kıskacı kapatır ve kafayı dikler.
+- Pinlere yanaşabilmek için iki kırmızı/mavi yığını (682 ve 691) önce iterek yoldan çeker.
+- Sol ve alt toggle'ı arkasıyla çarparak kırmızıya çevirir, orta alanda bitirir: 6 sarı yarım (60) + 8.
+- Dördüncü goal için süre yetmiyor: bir pin ve bir yığın daha yaklaşık 15 saniye ister.
+
+### Assembly 2: 48 puan (`otonom/skills_assembly2`)
+
+Ön yükleme pin'ini kırmızı sol goal'e koyar, üstüne üç sarı/sarı yığını (712, 1126, 1138) üst üste dizer, sol toggle'ı çevirir ve orta alanda bitirir. İşi 47. saniyede biter: 4 sarı yarım (40) + 8.
+
+Kalan süre puan getirmez. Bu robot yatan pini alamadığı için ikinci bir goal'e başlayamaz; kaldırması da (en çok 694 mm) dördüncü yığına yetmez.
+
+Bu puanlar hesapla ve denemeyle bulunan en iyi planlardır; daha iyisinin olmadığı kanıtlanmadı.
+
+Skills kuralları ve karşılıkları: [Kural karşılaştırması](../oyun/KURAL_KARSILASTIRMA.md#skills).

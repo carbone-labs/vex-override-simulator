@@ -13,6 +13,7 @@ VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode 
 - **Görev etiketleri:** Zaman akışındaki her görev, onu yapan kod satırlarıyla aynı numarayı taşır. Göreve tıklayınca maç o ana sarılır.
 - **100 deneme testi:** Başlangıç hatası ekleyip (±1 cm, ±1°) AWP yüzdesini ve başarısızlık nedenlerini verir.
 - **Robot ekleme:** STEP ya da STL dosyasından teker, kaldırma (tek kol, 4 bar, DR4B, asansör) ve kıskaç tanımlama.
+- **Skills otonomu:** 60 saniye, tek robot, Skills sahası ve puanlaması. Kendi sayfasında oynatılır. Hazır örnekler: `skills_axon` (68 puan), `skills_assembly2` (48 puan).
 - **AWP kodu üretme:** Sağ ve sol robot için plan arar, ayarlar, kodunu yazar.
 - **2'ye 2 maç:** Dört robot aynı sahada canlı; puan, 12 puanlık otonom bonusu, kazanma yüzdesi.
 - **Takımlar:** Numara, okul, robotlar, otonomlar ve maç geçmişi. Kayıtlar yalnız kendi bilgisayarınızda durur.
@@ -28,6 +29,10 @@ VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode 
 **2'ye 2 maç:** iki ittifak aynı sahada, puan ve AWP canlı.
 
 ![2'ye 2 maç](cad2/belgeler/ekran/mac.png)
+
+**Skills:** tek robot, 60 saniye; puan çeyrek çeyrek dökülür.
+
+![Skills sayfası, AXON 68 puan](cad2/belgeler/ekran/skills.png)
 
 **AWP üretici:** planlar, seçili planın akışı ve iki robotun kodu.
 
@@ -90,7 +95,7 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 ## Bilinen sınırlar
 
 - Sonuçlar gerçek robotla karşılaştırılarak ayarlanmadı. Lastik sürtünmesi ve bazı kütleler varsayımdır; gerçek robotta mesafeleri yeniden deneyin.
-- Yalnız 15 saniyelik otonom var, sürücü dönemi yok.
+- Yalnız otonom var (15 saniye maç, 60 saniye Skills), sürücü dönemi yok.
 - C++ kodu gerçek VEX derleyicisiyle değil, uygulamanın yorumlayıcısıyla çalışır. İşaretçi, sınıf ve `thread` desteklenmez.
 - AWP üretici rakip ittifakı hesaba katmaz ve 7 yarım / 3 goal eşiğine ulaşamaz.
 - İngilizce arayüzde hazır kodların yorumları ve dışa aktarılan videonun içindeki yazılar Türkçe kalır.
@@ -103,7 +108,8 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 - [x] AWP kodu üretme
 - [x] 2'ye 2 maç ve takım kayıtları
 - [x] Yeni arayüz: ana sayfa, zaman akışı, görev etiketleri, kılavuz, İngilizce, açık tema
-- [ ] 60 saniyelik Skills otonomu
+- [x] 60 saniyelik Skills otonomu (yükleyiciler ve GPS hariç)
+- [ ] Skills: yükleyiciler, GPS, otomatik kod üretme
 - [ ] Gerçek robot ölçümleriyle ayar
 - [ ] Takımların gerçek maç istatistikleri
 - [ ] Hesap ve paylaşım

@@ -36,7 +36,7 @@ AXON = dict(
         5: dict(kind="mech", mech="lift", sign=+1, cart="ratio18_1", per_deg=0.35 / 1200, ad="Kaldırma sol (tam hız 0.35 m/s)"),
         6: dict(kind="mech", mech="lift", sign=-1, cart="ratio18_1", per_deg=0.35 / 1200, ad="Kaldırma sağ (ayna montaj)"),
         7: dict(kind="mech", mech="pitch", sign=+1, cart="ratio18_1", per_deg=1.36 / 1200, ad="Kafa dikleştirme (tam hız 1.36 rad/s)"),
-        8: dict(kind="none", sign=+1, cart="ratio18_1", ad="Arka rulo intake (bu simülasyonda pin alma kuralı yok)"),
+        8: dict(kind="rulo", sign=+1, cart="ratio18_1", ad="Arka rulo: yerde yatan pini kıskaca çeker (yalnız Skills)"),
     },
     imu={10: "Inertial"},
     three_wire={"A": dict(kind="pinclaw", open_when=True, ad="Pin kıskacı pistonu. true = AÇIK (bırak), false = kapalı (tutar)")},

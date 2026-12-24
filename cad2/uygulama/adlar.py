@@ -7,7 +7,7 @@ from uygulama.dil import C
 YER = {"left": "sol", "right": "sağ", "top": "üst", "bottom": "alt"}
 RENK = {"red": "kırmızı", "blue": "mavi", "neu": "nötr"}
 KOTU = ("HATA", "İHLAL", "DEVRİLDİ", "CEZA", "AWP YOK")
-UYARI = ("OTURMADI", "KAVRANAMADI", "UYARI", "NÖTR sayıldı")
+UYARI = ("OTURMADI", "KAVRANAMADI", "UYARI", "NÖTR sayıldı", "rulodan düştü", "henüz kıskaca ulaşmamıştı", "ama kıskaç kapalı")
 IYI = ("oturdu", "kavrandı", "AWP KAZANILDI")
 
 
@@ -65,4 +65,4 @@ def tur(x):
     for ad, k in (("kotu", KOTU), ("uyari", UYARI), ("iyi", IYI)):
         if any(s in x for s in k):
             return ad
-    return "soluk" if " temas: " in x else ""
+    return "soluk" if any(k in x for k in (" temas: ", " ruloya girdi", " kıskaca ulaştı")) else ""
