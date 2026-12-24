@@ -8,6 +8,9 @@ Kılavuz (V5 Override v2.1) kararları, oyun/KURAL_KARSILASTIRMA.md:
     değiyorsa nötr sayılır (SC4).
   - puan : yalnız GÖRÜNEN pin yarımları sayılır (SC3). Goal'e giren alt yarım görünmez; goal başına en fazla 1 pin yarımı.
   - ceza : çizgi ihlali, devrilme ve başlangıç kuralı (SG1) ihlali cezadır; AWP alınamaz.
+  - çizgi (SG7): karşı taraftaki karoya, parçaya ya da saha öğesine DEĞMEK ihlaldir; havadan geçmek değildir. Bantlar,
+    orta saha ve maça çizgide başlayan parçalar iki tarafa da açıktır (SG8).
+  - otonom bonusu (SC7, GG13; yalnız mavi ittifak varsa): çok puan alana 12, eşitlikte 6 + 6; ihlal yapan kaybeder, ikisi de yaparsa yok.
 Kurallı olanlar:
   - AXON kavrama : ön yükleme pin'i kafaya kaynaklı (AXON'un kıskaç mekanizması pkg'de de kurallı).
   - goal'e oturma : kıskaç açıldığında pin goal ekseninde 14 mm içinde, robot 38 mm/s'den yavaşsa,
@@ -27,6 +30,10 @@ WALL_FACE = 1.788            # duvarın iç yüzü (m)
 WEDGE = {"neu_left": "left", "red_left": "left", "neu_bottom": "bottom", "red_bottom": "bottom",
          "neu_top": "top", "blue_top": "top", "neu_right": "right", "blue_right": "right"}
 COLOR = {RED: "R", NEUTRAL: "Y", BLUE: "B"}
+ITTIFAK = {RED: "kırmızı", BLUE: "mavi"}
+CIZGI = .045                   # otonom çizgisi: |x+y| <= 45 mm bant (saha CAD'indeki iki beyaz bandın dış kenarları)
+ORTA_SAHA = .612               # orta saha: |x|+|y| <= 612 mm (bantların dış kenarı)
+BONUS = 12
 TG_AXLE = (1.806, .336)        # toggle ekseni: duvar merkezinden uzaklık ve yükseklik (m), pkg çubuğuyla aynı yer
 TG_FACE = .0596                # üçgen kenarı (Ek A: kesit yüksekliği 51,6 mm -> eşkenar kenar 59,6 mm), uzunluk 660,2 mm
 TG_LEN = .6602
@@ -69,7 +76,10 @@ AWP_ESIK = {"6/2": (6, 2), "7/3": (7, 3)}          # SC8: normal etkinlik / Dün
 
 
 class Match:
-    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002, awp="6/2"):
+    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002, awp="6/2", ittifak=None):
+        """ittifak: robot başına RED/BLUE; verilmezse hepsi kırmızı (tek ittifaklı proje)."""
+        self.alliance = list(ittifak or [RED] * len(robots))
+        self.ikili = BLUE in self.alliance              # karşılaşma: iki ittifak da sahada
         self.cfg = c = Config3D()
         c.awp_halves, c.awp_goals = AWP_ESIK[awp]
         tut = {rn: tutucu(rn) for rn in set(robots)}
@@ -82,12 +92,12 @@ class Match:
             if not tut[name]:
                 raise ValueError(f"{name}: ön yükleme pin'i için kıskaç noktası tanımlı değil")
             n = f"pre{i}"
-            it = dict(halves=["Y", "R"], axis=[0, 0, 1])
+            it = dict(halves=["Y", COLOR[self.alliance[i]]], axis=[0, 0, 1])
             bodies.append(f'<body name="{n}" pos="{-3 - i} 0 .5"><freejoint name="{n}"/><geom name="{n}" type="cylinder" size=".037 .075" '
                           f'mass="{c.pin_mass}" rgba="0 0 0 0" class="obj"/>{_halves(it, visual)}</body>')
             self.pre[i] = dict(name=n, kind="pin", owner=i, halves=list(it["halves"]), grip=np.zeros(3))
         # tutulabilen parçalar: ön yüklemeler (yalnız sahibi) ve sahadaki serbest bardak + pin yığınları (her robot)
-        self.items = [self.pre[i] for i in sorted(self.pre)] + _stacks(_layout())
+        self.items = [self.pre[i] for i in sorted(self.pre)] + _stacks(_layout(), self.ikili)
 
         def hook(spec, prefix):
             for i, rn in enumerate(robots):
@@ -112,8 +122,8 @@ class Match:
                 e.active = False
 
         bodies += [_toggle_xml(n, visual) for n in TOGGLES]
-        self.alliance = [RED] * len(robots)            # şimdilik tüm robotlar kırmızı ittifak
-        self.arena = a = Arena(robots, pieces=True, visual=visual, dt=dt, starts=starts, extra_bodies=bodies, spec_hook=hook)
+        self.arena = a = Arena(robots, pieces=True, visual=visual, dt=dt, starts=starts, extra_bodies=bodies, spec_hook=hook,
+                               tum_saha=self.ikili)
         self.model, self.data, self.robots = a.model, a.data, a.robots
         m = self.model
         for n in TOGGLES:                               # pkg'nin sabit sarı çubuğu yerine menteşeli toggle
@@ -124,7 +134,7 @@ class Match:
             gs = [g for g in range(m.ngeom) if m.geom_bodyid[g] == m.body("tg_" + n).id]
             self.tg[n] = dict(q=m.jnt_qposadr[j], v=m.jnt_dofadr[j], geoms=gs, pos=m.body("tg_" + n).pos.copy())
         self.goals = [dict(name=n, pos=np.array(g[:2]), h=g[2]) for n, g in zip(GOAL_NAMES, _layout()["goals"])]
-        self.own = [g for g in self.goals if g["pos"].sum() < 0]
+        self.own = {al: [g for g in self.goals if al * g["pos"].sum() < -.1] for al in (RED, BLUE)}      # kendi taraftaki 4 goal
         for it in self.items:
             b = m.body(it["name"]).id
             gs = [g for g in range(m.ngeom) if m.geom_bodyid[g] == b and m.geom_contype[g] > 0]
@@ -170,7 +180,14 @@ class Match:
             nm = m.body(b).name
             if nm[:1] == "r" and nm[1:2].isdigit() and nm[2:3] == "_":
                 self.body_robot[b] = int(nm[1])
+        self.body_parca = np.zeros(m.nbody, bool)       # oyun parçaları
+        for b in range(m.nbody):
+            self.body_parca[b] = m.body(b).name.startswith(("pin", "cup", "stack", "pre"))
+        self.body_toggle = {m.body("tg_" + n).id: n for n in TOGGLES}
         self.reset()
+        # maça çizgide başlayan 28 parça iki tarafa da açıktır (SG7, Şekil SG-7): çizgideki 4 yıldız (bardak + 4 pin) ve orta
+        # saha köşelerindeki 4 bardak + pin; pay = çizginin yanında yatan pinlerin yarı boyu
+        self.cizgide = np.array([bool(self.body_parca[b]) and self.bolge(self.data.xpos[b], .085) == NEUTRAL for b in range(m.nbody)])
 
     # ------------------------------------------------------------------ durum
     def reset(self, starts=None):
@@ -201,9 +218,12 @@ class Match:
             self.stack[n].append(["Y"])                 # görünen yarım: üstteki (alttaki goal'ün içinde)
             self.goal_top[n] = next(g["h"] for g in self.goals if g["name"] == n) + .0015
         self.seated = []                # (pin sözlüğü, hedef konum)
-        self.events, self.violation, self.tipped = [], None, None
+        self.events, self.violation, self.tipped = [], None, None      # ilk ihlal / devrilme (t, robot)
+        self.ihlal = {}                 # ittifak -> (t, robot, neden): ilk çizgi ihlali
+        self.devrik = {}                # robot -> devrilme anı
         self.start_issues = []          # başlangıç kuralı (SG1) ihlalleri: [(robot, metin)]
         self.touch_rr = 0.0             # iki robotun temas süresi (s)
+        self._degdi = set()             # (robot, gövde, sabit geom): günlüğe yazılmış temaslar
         self.touched = {}               # (robot, nesne) -> ilk temas anı
         self.t, self.ended = 0.0, False
         self.result = None
@@ -220,6 +240,11 @@ class Match:
         def muafiyet(eski, xy, uygun):
             return {i for i, gp in nokta.items() if (dh := float(np.hypot(*(gp - xy)))) < UZAK
                     and (i in eski or (dh < YAKIN and uygun(i)))}
+        for gl in self.goals:
+            gl["muaf"] = muafiyet(gl["muaf"], gl["pos"],
+                                  lambda i: i in self.a2 and (self.claw[i]["open"] or self.claw[i]["held"] is not None))
+            for g in gl["geoms"]:
+                m.geom_conaffinity[g] = 2 | (ROBOTBITS & ~sum(8 << i for i in gl["muaf"]))
         for it in self.items:
             if it["state"] == "held":
                 i = it["holder"]
@@ -231,15 +256,13 @@ class Match:
             else:
                 it["muaf"] = muafiyet(it["muaf"], self.data.xpos[it["body"]][:2],
                                       lambda i: self.claw[i]["open"] and self.claw[i]["held"] is None)
-                c = STACKBIT | (hep & ~sum(GRIPB[i] for i in it["muaf"]))
+                muaf = set(it["muaf"])
+                if it["state"] == "seated":             # goal'e oturmuş parça goal'ün devamıdır: Assembly 2 o goal'e koyarken ona da çarpmaz
+                    muaf |= next((gl["muaf"] for gl in self.goals if gl["name"] == it["goal"]), set())
+                c = STACKBIT | (hep & ~sum(GRIPB[i] for i in muaf))
                 f = 2 if it["state"] == "seated" else 2 | 4 | GOALBIT | STACKBIT
             for g in it["geoms"]:
                 m.geom_contype[g], m.geom_conaffinity[g] = c, f
-        for gl in self.goals:
-            gl["muaf"] = muafiyet(gl["muaf"], gl["pos"],
-                                  lambda i: i in self.a2 and (self.claw[i]["open"] or self.claw[i]["held"] is not None))
-            for g in gl["geoms"]:
-                m.geom_conaffinity[g] = 2 | (ROBOTBITS & ~sum(8 << i for i in gl["muaf"]))
 
     def _grab(self, i, it, snap=False, center=False):
         """Parçayı robot i'nin kıskacına kaynakla. snap: parçayı kıskaç noktasına koy (ön yükleme).
@@ -300,12 +323,14 @@ class Match:
                 return col
         return NEUTRAL
 
-    def _toggle_touch(self, n, reach):
-        """reach mesafesinden yakın robot (indeksi) ya da None."""
+    def _toggle_touch(self, n, reach, atla=None):
+        """reach mesafesinden yakın robot (indeksi) ya da None. atla: bu ittifakın robotlarına bakma."""
         m, d = self.model, self.data
         t, fromto = self.tg[n], np.zeros(6)
         c = d.xpos[m.geom_bodyid[t["geoms"][0]]]
         for i, gs in enumerate(self.rgeoms):
+            if atla is not None and self.alliance[i] == atla:
+                continue
             gs = gs[m.geom_contype[gs] > 0]
             near = np.linalg.norm(d.geom_xpos[gs] - c, axis=1) - m.geom_rbound[gs] < .36 + reach
             for g in gs[near]:
@@ -438,7 +463,7 @@ class Match:
             it["state"] = "field"
             self.log(f"r{i}: kıskaç açıldı, {what} OTURMADI -> sahaya düştü ({'; '.join(why)})")
             return
-        it["state"] = "seated"
+        it.update(state="seated", goal=g["name"])
         # goal'e oturan parça goal/saha ile çarpışmaz (yerini önce adım döngüsü, sonra "otur_" kaynağı tutar), robotlarla çarpışır
         n = g["name"]
         if it["kind"] == "pin":
@@ -476,8 +501,8 @@ class Match:
         m = self.model
         for n, t in self.tg.items():
             if set(self.alliance) != {t["target"]}:          # hepsi zaten bu rengi istiyorsa bakmaya gerek yok
-                hit = self._toggle_touch(n, TG_REACH)
-                if hit and t["target"] != self.alliance[hit[0]]:
+                hit = self._toggle_touch(n, TG_REACH, atla=t["target"])      # rengi zaten bu yana dönen toggle'a o ittifak bir şey yapmaz
+                if hit:
                     i, g = hit
                     t["target"] = self.alliance[i]
                     a = self.toggle_angle(n)            # yalnız arkaya: hedef, şimdiki açıdan ileride kalan ilk eşdeğer açı
@@ -496,8 +521,8 @@ class Match:
         """Toggle menteşesi: hedef konuma yaylı-sönümlü sürüş (yalnız arkaya), robot itişine karşı sınırlı tork."""
         d = self.data
         for t in self.tg.values():
-            e = t["hedef"] - d.qpos[t["q"]]
-            d.qfrc_applied[t["v"]] = float(np.clip(.6 * e - .03 * d.qvel[t["v"]], -.4, .4))
+            e = t["hedef"] - float(d.qpos[t["q"]])
+            d.qfrc_applied[t["v"]] = min(.4, max(-.4, .6 * e - .03 * float(d.qvel[t["v"]])))
 
     @staticmethod
     def quadrant(x, y):
@@ -538,7 +563,7 @@ class Match:
             if qd in seen:
                 out.append((i, f"r{seen[qd]} ile aynı çeyrekte ({qd})"))
             seen.setdefault(qd, i)
-            if float((P[:, 0] + P[:, 1]).max()) > self.cfg.line_tolerance:
+            if float((self.alliance[i] * (P[:, 0] + P[:, 1])).max()) > self.cfg.line_tolerance:
                 out.append((i, "otonom çizgisini geçiyor"))
             low = P[P[:, 2] < .30]
             if not len(low) or float(np.abs(low[:, :2]).max()) < WALL_FACE - .015:
@@ -576,13 +601,9 @@ class Match:
 
     def _check_rules(self):
         for i, r in enumerate(self.robots):
-            P = self._corners(i)
-            over = float((P[:, 0] + P[:, 1]).max())
-            if over > self.cfg.line_tolerance and self.violation is None:
-                self.violation = (round(self.t, 2), i)
-                self.log(f"r{i} ({r.name}): OTONOM ÇİZGİSİ İHLALİ (x+y={over:.3f})")
-            if r.up() < .8 and self.tipped is None:
-                self.tipped = (round(self.t, 2), i)
+            if r.up() < .8 and i not in self.devrik:
+                self.devrik[i] = round(self.t, 2)
+                self.tipped = self.tipped or (round(self.t, 2), i)
                 self.log(f"r{i} ({r.name}): DEVRİLDİ")
         # temaslar: robot-robot süresi ve robotun değdiği saha nesneleri (ilk değme anı)
         m, d = self.model, self.data
@@ -593,17 +614,68 @@ class Match:
         r1, r2 = self.body_robot[m.geom_bodyid[g1]], self.body_robot[m.geom_bodyid[g2]]
         if np.any((r1 >= 0) & (r2 >= 0) & (r1 != r2)):
             self.touch_rr += .01
+        self._cizgi_kurali(g1, g2, r1, r2)
         for k in np.nonzero((r1 >= 0) ^ (r2 >= 0))[0]:
             i, other = (int(r1[k]), int(g2[k])) if r1[k] >= 0 else (int(r2[k]), int(g1[k]))
             if other == self.floor:
                 continue
             b = int(m.geom_bodyid[other])
+            if (i, b, other if b == 0 else 0) in self._degdi:
+                continue
+            self._degdi.add((i, b, other if b == 0 else 0))
             name = m.body(b).name if b else (m.geom(other).name or "sabit saha parçası (goal tabanı/duvar küpası)")
             if name.startswith("wall"):
                 name = "duvar"
             if (i, name) not in self.touched:
                 self.touched[(i, name)] = round(self.t, 2)
                 self.log(f"r{i} ({self.robots[i].name}) temas: {name}")
+
+    @staticmethod
+    def bolge(p, pay=0.0):
+        """Nokta hangi ittifakın tarafında: RED, BLUE ya da NEUTRAL (çizgi bantları ve orta saha). pay: parçanın yarıçapı."""
+        s = float(p[0] + p[1])
+        if abs(s) <= CIZGI + pay or abs(p[0]) + abs(p[1]) <= ORTA_SAHA + pay:
+            return NEUTRAL
+        return RED if s < 0 else BLUE
+
+    def _cizgi_kurali(self, g1, g2, r1, r2):
+        """SG7: karşı taraftaki karoya, parçaya, saha öğesine ya da (temas onun tarafındaysa) rakip robota değmek ihlaldir."""
+        if len(self.ihlal) == len(set(self.alliance)):
+            return
+        m, d = self.model, self.data
+        P = d.contact.pos[:len(g1)]
+        # çoğu temas kendi tarafındadır: önce toplu ele
+        s = P[:, 0] + P[:, 1]
+        for k in np.nonzero((r1 >= 0) | (r2 >= 0))[0]:
+            a, b = int(r1[k]), int(r2[k])
+            if a >= 0 and b >= 0:
+                if a == b or self.alliance[a] == self.alliance[b]:
+                    continue
+                y = self.bolge(P[k])
+                if y != NEUTRAL:                       # temas kimin tarafındaysa öbürü oraya girmiştir
+                    i = a if self.alliance[a] != y else b
+                    self._ihlal(i, f"rakip robota kendi tarafında değdi ({self.robots[b if i == a else a].name})")
+                continue
+            i, other = (a, int(g2[k])) if a >= 0 else (b, int(g1[k]))
+            al = self.alliance[i]
+            if al in self.ihlal:
+                continue
+            govde = int(m.geom_bodyid[other])
+            if govde in self.body_toggle:
+                if TG_SIDE[self.body_toggle[govde]] != al:
+                    self._ihlal(i, f"karşı taraftaki {self.body_toggle[govde]} toggle'a değdi")
+            elif self.body_parca[govde]:
+                if not self.cizgide[govde] and self.bolge(d.xpos[govde], .04) == -al:
+                    self._ihlal(i, "karşı taraftaki bir oyun parçasına değdi")
+            elif al * s[k] > CIZGI and self.bolge(P[k]) == -al:
+                self._ihlal(i, "karşı taraftaki karoya değdi" if other == self.floor else "karşı taraftaki bir saha öğesine değdi")
+
+    def _ihlal(self, i, neden):
+        al = self.alliance[i]
+        if al not in self.ihlal:
+            self.ihlal[al] = (round(self.t, 2), i, neden)
+            self.violation = self.violation or (round(self.t, 2), i)
+            self.log(f"r{i} ({self.robots[i].name}): OTONOM ÇİZGİSİ İHLALİ ({neden})")
 
     def wall_touch(self, i, gap=.01):
         P = self._corners(i)
@@ -624,12 +696,12 @@ class Match:
                 pts, halves = pts + 10, halves + 1
         return pts, halves
 
-    def awp_counts(self):
-        hs = [self.goal_score(g)[1] for g in self.own]
+    def awp_counts(self, alliance=RED):
+        hs = [self.goal_score(g, alliance)[1] for g in self.own[alliance]]
         return sum(hs), sum(h >= 2 for h in hs)
 
-    def points(self):
-        return sum(self.goal_score(g)[0] for g in self.goals)
+    def points(self, alliance=RED):
+        return sum(self.goal_score(g, alliance)[0] for g in self.goals)
 
     # ------------------------------------------------------------------ adım
     def step(self, seconds=0.01):
@@ -676,17 +748,32 @@ class Match:
             if st != self.toggles[n]:
                 self.log(f"{n} toggle otonom sonunda NÖTR sayıldı (" + ("robot değiyor" if self.toggle_state(n) != NEUTRAL else "bir konuma oturmamış") + ")")
             self.toggles[n] = st
-        h, g = self.awp_counts()
-        walls = [i for i in range(len(self.robots)) if self.wall_touch(i)]
+        sonuc = {al: self._ittifak_sonucu(al) for al in (RED, BLUE) if al in self.alliance}
+        ana = sonuc.get(RED) or sonuc[BLUE]
+        self.result = dict(ana, toggle={n: v for n, v in self.toggles.items() if v == RED},
+                           robot_robot_temas_s=round(self.touch_rr, 2),
+                           pin={self.robots[i].name: p["state"] for i, p in self.pre.items()},
+                           yigin={it["name"]: it["state"] for it in self.items if it["kind"] == "stack" and it["state"] != "field"},
+                           temas={f"{self.robots[i].name}: {n}": t for (i, n), t in sorted(self.touched.items(), key=lambda z: z[1])})
+        if self.ikili:
+            self.result.update(ittifak=sonuc, **self._bonus(sonuc))
+        self.ended = True
+        return self.result
+
+    def _ittifak_sonucu(self, al):
+        """Bir ittifakın AWP'si, puanı ve cezaları."""
+        h, g = self.awp_counts(al)
+        ben = [i for i in range(len(self.robots)) if self.alliance[i] == al]
+        walls = [i for i in ben if self.wall_touch(i)]
         ceza = []
-        if self.violation:
-            ceza.append(f"çizgi ihlali ({self.robots[self.violation[1]].name}, t={self.violation[0]})")
-        if self.tipped:
-            ceza.append(f"devrilme ({self.robots[self.tipped[1]].name}, t={self.tipped[0]})")
-        ceza += [f"başlangıç kuralı ({self.robots[i].name}: {t})" for i, t in self.start_issues]
+        if al in self.ihlal:
+            t, i, neden = self.ihlal[al]
+            ceza.append(f"çizgi ihlali ({self.robots[i].name}, t={t}: {neden})")
+        ceza += [f"devrilme ({self.robots[i].name}, t={t})" for i, t in self.devrik.items() if i in ben]
+        sg1 = [f"başlangıç kuralı ({self.robots[i].name}: {t})" for i, t in self.start_issues if i in ben]
+        ceza += sg1
         for c in ceza:
-            self.log("CEZA: " + c)
-        awp = h >= self.cfg.awp_halves and g >= self.cfg.awp_goals and not (walls or ceza)
+            self.log(("CEZA: " if not self.ikili else f"CEZA ({ITTIFAK[al]}): ") + c)
         why = []
         if h < self.cfg.awp_halves:
             why.append(f"yarım {h}/{self.cfg.awp_halves}")
@@ -695,14 +782,21 @@ class Match:
         if walls:
             why.append("bitişte duvara temas: " + ", ".join(self.robots[i].name for i in walls))
         why += ["CEZA: " + c for c in ceza]
-        self.result = dict(awp=bool(awp), yarim=h, goal=g, puan=self.points(), ceza=ceza,
-                           toggle={n: v for n, v in self.toggles.items() if v == RED},
-                           neden=why, robot_robot_temas_s=round(self.touch_rr, 2),
-                           pin={self.robots[i].name: p["state"] for i, p in self.pre.items()},
-                           yigin={it["name"]: it["state"] for it in self.items if it["kind"] == "stack" and it["state"] != "field"},
-                           temas={f"{self.robots[i].name}: {n}": t for (i, n), t in sorted(self.touched.items(), key=lambda z: z[1])})
-        self.ended = True
-        return self.result
+        return dict(awp=not why, yarim=h, goal=g, puan=self.points(al), ceza=ceza, neden=why, ihlal=al in self.ihlal or bool(sg1))
+
+    @staticmethod
+    def _bonus(sonuc):
+        """Otonom bonusu (SC7, GG13): dict(bonus={ittifak: puan}, kazanan=ittifak | NEUTRAL (berabere) | None (iki taraf da ihlal yaptı))."""
+        k, m = sonuc[RED], sonuc[BLUE]
+        if k["ihlal"] and m["ihlal"]:
+            return dict(bonus={RED: 0, BLUE: 0}, kazanan=None)
+        if k["ihlal"] or m["ihlal"]:
+            w = BLUE if k["ihlal"] else RED
+        elif k["puan"] == m["puan"]:
+            return dict(bonus={RED: BONUS // 2, BLUE: BONUS // 2}, kazanan=NEUTRAL)
+        else:
+            w = RED if k["puan"] > m["puan"] else BLUE
+        return dict(bonus={w: BONUS, -w: 0}, kazanan=w)
 
 
 def _toggle_xml(n, visual):
@@ -726,7 +820,7 @@ def _toggle_xml(n, visual):
             f'<joint name="tg_{n}" type="hinge" axis="1 0 0" damping=".01" armature=".0005"/>{faces}</body>')
 
 
-def _stacks(lay):
+def _stacks(lay, tum_saha=False):
     """Sahadaki serbest bardak + pin yığınları (vex3d/model.py _pieces ile aynı seçim: kırmızının erişebildiği yığınlar serbest)."""
     items = lay["items"]
     cups = [c for c in items if c["kind"] == "cup"]
@@ -739,7 +833,7 @@ def _stacks(lay):
         if cup is None:
             continue
         cp = np.array(cup["pos"])
-        if not (max(abs(cp[0]), abs(cp[1])) < 1.6 and cp[0] + cp[1] < 0.3):
+        if not (max(abs(cp[0]), abs(cp[1])) < 1.6 and (tum_saha or cp[0] + cp[1] < 0.3)):
             continue
         up = 0 if p["axis"][2] > 0 else 1
         cu = 0 if cup["axis"][2] > 0 else 1

@@ -484,6 +484,10 @@ class Runner:
                     p.stop()
                 c.disable()
             self.match.finish()
+            if self.match.ikili:
+                r = self.match.result["ittifak"]
+                self.match.log(f"OTONOM BİTTİ: kırmızı {r[1]['puan']} - mavi {r[-1]['puan']}")
+                return
             self.match.log("OTONOM BİTTİ: " + ("AWP KAZANILDI" if self.match.result["awp"] else "AWP YOK (" + "; ".join(self.match.result["neden"]) + ")"))
 
     def kapat(self):

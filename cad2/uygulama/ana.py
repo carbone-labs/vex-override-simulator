@@ -25,6 +25,7 @@ from uygulama.saha import SahaView                                              
 from uygulama import isci, tema                                                      # noqa: E402
 from vexsim.proje import ROBOTLAR, Proje, yerlesim_kontrol                           # noqa: E402
 from vexsim.game import AWP_ESIK, tutucu                                             # noqa: E402
+from vexsim.arena import robot_class                                                  # noqa: E402
 from vexsim.robots import kayitli                                                    # noqa: E402
 from vexsim.vexcode.interp import CppError, derle                                           # noqa: E402
 
@@ -277,10 +278,10 @@ competition = Competition(driver_control, autonomous)
 
 # =============================================================================== test sonuç penceresi
 class TestPenceresi(QDialog):
-    def __init__(self, ana, sonuclar, oz):
+    def __init__(self, ana, pr, sonuclar, oz):
         super().__init__(ana)
-        self.ana, self.sonuclar = ana, sorted(sonuclar, key=lambda x: x[0])
-        self.setWindowTitle(f"100 deneme testi - {ana.pr.ad}")
+        self.ana, self.pr, self.sonuclar = ana, pr, sorted(sonuclar, key=lambda x: x[0])
+        self.setWindowTitle(f"100 deneme testi - {pr.ad}")
         self.resize(900, 600)
         v = QVBoxLayout(self)
         nom = next((r for t, s, r in self.sonuclar if t == 0), None)
@@ -313,6 +314,9 @@ class TestPenceresi(QDialog):
 
     def _izle(self, row):
         t, starts, r = self.sonuclar[row]
+        if self.pr is not self.ana.pr:
+            QMessageBox.information(self, "Başka proje açık", f"Bu denemeler '{self.pr.ad}' projesinin. İzlemek için önce o projeyi açıp testi yeniden çalıştırın.")
+            return
         self.ana.denemeyi_izle(t, starts)
 
 
@@ -328,6 +332,7 @@ class Ana(QMainWindow):
         self.tek_satir = False
         self.saat = None
         self.son_satirlar = None
+        self.izlenen = None                 # izlenen test denemesinin numarası
         self.gecici_baslangic = None        # test denemesini izlerken projeyi değiştirmeyen başlangıçlar
         self.kod_eski = False               # kod, çalışan programdan farklı
         self.havuz = None
@@ -342,7 +347,9 @@ class Ana(QMainWindow):
         klasor = klasor or self.ayar.value("son_proje") or os.path.join(ORNEKLER, "senaryo_A_assembly2_sag_axon_sol")
         if not os.path.exists(os.path.join(klasor, "proje.json")):
             klasor = os.path.join(ORNEKLER, "senaryo_A_assembly2_sag_axon_sol")
-        self.proje_ac(klasor)
+        ornek = os.path.join(ORNEKLER, "senaryo_A_assembly2_sag_axon_sol")
+        if not self.proje_ac(klasor) and not self.proje_ac(ornek):      # son proje açılmıyorsa uygulama örnekle açılsın
+            sys.exit(1)
 
     # ------------------------------------------------------------------ arayüz
     def _kur(self):
@@ -378,6 +385,16 @@ class Ana(QMainWindow):
         a.setShortcut(QKeySequence("Ctrl+Shift+N"))
         a.triggered.connect(self.robot_ekle)
         robot.addAction(a)
+        a = QAction("AWP kodu üret...", self)
+        a.setShortcut(QKeySequence("Ctrl+G"))
+        a.triggered.connect(self.awp_uret)
+        robot.addAction(a)
+        macm = self.menuBar().addMenu("&Maç")
+        for text, kis, fn in (("2'ye 2 maç...", "Ctrl+M", self.mac_ac), ("Takımlar...", "Ctrl+T", self.takimlar)):
+            a = QAction(text, self)
+            a.setShortcut(QKeySequence(kis))
+            a.triggered.connect(fn)
+            macm.addAction(a)
         ornek = menu.addMenu("Örnek projeler")
         for d in sorted(os.listdir(ORNEKLER)):
             if os.path.exists(os.path.join(ORNEKLER, d, "proje.json")):
@@ -472,24 +489,36 @@ class Ana(QMainWindow):
 
     # ------------------------------------------------------------------ proje
     def proje_ac(self, klasor):
+        """Projeyi aç. Dosyalar ve robotlar önce denetlenir; açılamazsa ileti gösterilir ve eldeki proje olduğu gibi kalır."""
         if not self._kayit_sor():
-            return
+            return False
+        eski, mac = self.pr, None
         try:
             pr = Proje.ac(klasor)
+            for i in range(len(pr.robotlar)):
+                pr.kaynak(i)
+                robot_class(pr.robotlar[i]["robot"])
+                pr.robotlar[i]["taraf"]
+            pr.baslangiclar()
+            AWP_ESIK[pr.awp]
+            robot_ayni = eski is not None and [(r["robot"], bool(r.get("on_yukleme"))) for r in eski.robotlar] == \
+                [(r["robot"], bool(r.get("on_yukleme"))) for r in pr.robotlar] and eski.sure == pr.sure and not getattr(self, "model_eski", False)
+            if not robot_ayni:
+                self.sb.showMessage("Saha ve robotlar kuruluyor...")
+                QApplication.processEvents()
+                mac = pr.mac(visual=True)
         except Exception as e:
-            QMessageBox.critical(self, "Proje açılamadı", f"{klasor}\n\n{e}")
-            return
-        eski = self.pr
+            self.sb.clearMessage()
+            QMessageBox.critical(self, "Proje açılamadı", f"{klasor}\n\n{acilmama_nedeni(e)}")
+            return False
         self.pr = pr
-        robot_ayni = eski is not None and [(r["robot"], bool(r.get("on_yukleme"))) for r in eski.robotlar] == \
-            [(r["robot"], bool(r.get("on_yukleme"))) for r in pr.robotlar] and eski.sure == pr.sure and not getattr(self, "model_eski", False)
         self.model_eski = False
+        self._json_degisti = False
+        self.gecici_baslangic = self.izlenen = None
         for a_, eylem in self.a_awp.items():
             eylem.setChecked(a_ == pr.awp)
-        if not robot_ayni:
-            self.sb.showMessage("Saha ve robotlar kuruluyor...")
-            QApplication.processEvents()
-            self.mac = pr.mac(visual=True)
+        if mac is not None:
+            self.mac = mac
             self.saha.mac_ayarla(self.mac)
         for p in self.paneller:
             p.setParent(None)
@@ -505,10 +534,12 @@ class Ana(QMainWindow):
         self._baslik()
         self.bastan()
         self.sb.showMessage(f"Açıldı: {klasor}", 5000)
+        return True
 
     def _baslik(self):
         deg = any(p.ed.document().isModified() for p in self.paneller) or getattr(self, "_json_degisti", False)
-        self.setWindowTitle(f"{'* ' if deg else ''}{self.pr.ad} - VEX Otonom Simülatörü")
+        self.setWindowTitle(f"{'* ' if deg else ''}{self.pr.ad}"
+                            f"{'' if self.izlenen is None else f'  [deneme #{self.izlenen} izleniyor]'} - VEX Otonom Simülatörü")
 
     def _kayit_sor(self):
         if self.pr is None:
@@ -607,6 +638,47 @@ class Ana(QMainWindow):
         robot_listesi()
         self.deneme_projesi(dlg.kimlik)
 
+    def awp_uret(self):
+        """Senaryo üretici penceresi (açıkken uygulama kullanılabilir)."""
+        from uygulama.uretici_pencere import UreticiPenceresi
+        w = getattr(self, "_uretici", None)
+        if w is None or not w.isVisible():
+            w = self._uretici = UreticiPenceresi(self, robot_listesi(), ROBOT_AD, tutucu, PROJELER)
+        w.show()
+        w.raise_()
+
+    def mac_ac(self):
+        """2'ye 2 maç penceresi. Bellek ve hız için ana penceredeki oynatma durur."""
+        from uygulama.mac_pencere import MacPenceresi
+        if self.calisiyor:
+            self.duraklat_devam()
+        w = getattr(self, "_mac_p", None)
+        if w is None or not w.isVisible():
+            if w is not None:
+                w.deleteLater()
+            w = self._mac_p = MacPenceresi(self, robot_listesi(), ROBOT_AD)
+        w.show()
+        w.raise_()
+
+    def takimlar(self):
+        from uygulama.takim_pencere import TakimPenceresi
+        TakimPenceresi(self, robot_listesi(), ROBOT_AD).exec()
+
+    def mac_oncesi(self):
+        """Maç kodları diskten okur: ana pencerede kaydedilmemiş değişiklik varsa sor. False: vazgeçildi."""
+        if self.calisiyor:
+            self.duraklat_devam()
+        return self._kayit_sor()
+
+    def mesgul(self):
+        return any(not f.done() for f, *_ in self.isler)
+
+    def havuz_sifirla(self):
+        """Çöken işçi süreçlerinden sonra havuz yeniden kurulabilsin."""
+        if self.havuz is not None:
+            self.havuz.shutdown(wait=False, cancel_futures=True)
+            self.havuz = None
+
     def deneme_projesi(self, r):
         """projeler/<robot>_deneme: robot tek başına, boş otonom şablonuyla. Varsa kodu korunur."""
         d = os.path.join(PROJELER, r + "_deneme")
@@ -665,7 +737,6 @@ class Ana(QMainWindow):
     def yerlesim_modu(self):
         self.saha.yerlesim = self.a_yer.isChecked()
         if self.saha.yerlesim and (self.mac.t > 0 or self.gecici_baslangic):
-            self.gecici_baslangic = None
             self.bastan()
         self.saha.update()
 
@@ -674,7 +745,7 @@ class Ana(QMainWindow):
             self.duraklat_devam()
         self.pr.baslangic_ayarla(i, x, y, yaw)
         self._json_degisti = True
-        self.gecici_baslangic = None
+        self.gecici_baslangic = self.izlenen = None
         self.mac.reset(self.pr.baslangiclar())
         self.paneller[i].konum_goster(*self.pr.baslangic(i))
         self._uyari_guncelle()
@@ -723,7 +794,13 @@ class Ana(QMainWindow):
         self.saha.ciz()
         return self.kos is not None
 
+    def _denemeyi_birak(self):
+        """İzlenen test denemesinden çık: robotlar yine projedeki yerlerinden başlar."""
+        self.gecici_baslangic = self.izlenen = None
+        self._baslik()
+
     def bastan(self):
+        self._denemeyi_birak()
         self._hazirla()
         self.a_dur.setText("❚❚ Duraklat")
 
@@ -731,6 +808,10 @@ class Ana(QMainWindow):
         if self.saha.yerlesim:
             self.a_yer.setChecked(False)
             self.saha.yerlesim = False
+        self._denemeyi_birak()
+        self._izleyerek_baslat()
+
+    def _izleyerek_baslat(self):
         for p in self.paneller:
             p.takip = True
         self.sb.clearMessage()
@@ -756,9 +837,14 @@ class Ana(QMainWindow):
         self.tek_satir, self.calisiyor, self.saat = True, True, None
 
     def denemeyi_izle(self, tohum, starts):
-        self.gecici_baslangic = [tuple(s) for s in starts]
-        self.calistir()
-        self.sb.showMessage(f"Test denemesi #{tohum} izleniyor (başlangıç hatasıyla; proje değişmedi). Baştan için Yerleşim ya da konum değiştirin.", 10000)
+        """Denemeyi kendi başlangıç hatasıyla oynat. Çalıştır, Baştan, Yerleşim ya da proje açmak projenin kendi yerine döndürür."""
+        if self.saha.yerlesim:
+            self.a_yer.setChecked(False)
+            self.saha.yerlesim = False
+        self.gecici_baslangic, self.izlenen = [tuple(s) for s in starts], tohum
+        self._baslik()
+        self._izleyerek_baslat()
+        self.sb.showMessage(f"Test denemesi #{tohum} izleniyor (başlangıç hatasıyla; proje değişmedi). Çalıştır ya da Baştan projenin kendi başlangıcına döner.", 10000)
 
     def _dongu(self):
         if not (self.calisiyor and self.kos is not None):
@@ -866,6 +952,7 @@ class Ana(QMainWindow):
         fs = [self._havuz().submit(isci.deneme, *args, p) for p in parca if p]
         self.isler = [(f, "test") for f in fs]
         self.test_sonuc, self.test_toplam = [], len(tohumlar)
+        self.test_pr = self.pr
         self.ilerleme.setRange(0, len(fs))
         self.ilerleme.setValue(0)
         self.ilerleme.setFormat(f"{n} deneme: %p%")
@@ -880,6 +967,10 @@ class Ana(QMainWindow):
             return
         yol, _ = QFileDialog.getSaveFileName(self, "Video kaydet", os.path.join(self.pr.klasor, "otonom.mp4"), "MP4 video (*.mp4)")
         if not yol:
+            return
+        if not yazilabilir(yol):
+            QMessageBox.warning(self, "Video kaydedilemiyor", f"Bu yere yazılamıyor:\n{yol}\n\nKlasör korumalı olabilir ya da dosya başka bir programda açıktır. "
+                                "Başka bir yer ya da ad seçin.")
             return
         f = self._havuz().submit(isci.video, self.pr.klasor, json.loads(json.dumps(self.pr.veri)), self.kaynaklar(), yol,
                                  self.gecici_baslangic)
@@ -908,7 +999,7 @@ class Ana(QMainWindow):
                 sonuclar = [x for f, *_ in isler for x in f.result()]
                 oz = isci.ozet(sonuclar)
                 self.sb.showMessage(f"100 deneme bitti ({time.time() - self.t_test:.0f} s): AWP %{oz['awp_yuzde']:.0f}", 15000)
-                self._test_penceresi = TestPenceresi(self, sonuclar, oz)
+                self._test_penceresi = TestPenceresi(self, self.test_pr, sonuclar, oz)
                 self._test_penceresi.show()
             else:
                 self.a_video.setEnabled(True)
@@ -917,19 +1008,51 @@ class Ana(QMainWindow):
         except Exception as e:
             self.a_test.setEnabled(True)
             self.a_video.setEnabled(True)
-            QMessageBox.critical(self, "Arka plan işi başarısız", f"{type(e).__name__}: {e}")
+            ilk = (str(e).strip().splitlines() or [""])[0][:200]
+            QMessageBox.critical(self, "Arka plan işi başarısız", f"{'Video kaydedilemedi' if tur == 'video' else 'Deneme testi yapılamadı'}.\n{type(e).__name__}: {ilk}")
 
     def closeEvent(self, e):
         if not self._kayit_sor():
             e.ignore()
             return
         self.zam.stop()
+        for w in (getattr(self, "_uretici", None), getattr(self, "_mac_p", None)):
+            if w is not None and w.isVisible():
+                w.close()
         if self.kos is not None:
             self.kos.kapat()
         self.saha.kapat()
         if self.havuz is not None:
             self.havuz.shutdown(wait=False, cancel_futures=True)
         e.accept()
+
+
+def acilmama_nedeni(e):
+    """Proje açma hatası -> kullanıcıya Türkçe açıklama."""
+    if isinstance(e, FileNotFoundError) and e.filename:
+        return f"Projenin bir dosyası eksik: {os.path.basename(e.filename)}"
+    if isinstance(e, json.JSONDecodeError):
+        return f"proje.json bozuk (satır {e.lineno})."
+    if isinstance(e, UnicodeDecodeError):
+        return "Projedeki bir dosya UTF-8 metin değil."
+    if isinstance(e, KeyError):
+        return f"proje.json içindeki bilgi eksik ya da geçersiz: {e}"
+    if isinstance(e, OSError):
+        return f"Dosya okunamadı: {os.path.basename(e.filename or '')} ({e.strerror})"
+    return str(e) or type(e).__name__
+
+
+def yazilabilir(yol):
+    """Dosya buraya yazılabiliyor mu? Var olan dosyanın içeriğine dokunmaz, deneme için açtığı boş dosyayı geri siler."""
+    var = os.path.exists(yol)
+    try:
+        with open(yol, "ab"):
+            pass
+        if not var:
+            os.remove(yol)
+        return True
+    except OSError:
+        return False
 
 
 def uygulama_kur():

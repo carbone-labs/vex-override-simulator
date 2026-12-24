@@ -4,3 +4,8 @@ __pycache__/
 *.pyc
 # Uzak eğitim sunucusunun adresi
 pkg/server.json
+# Takım kayıtları yalnız bu bilgisayarda durur
+cad2/takimlar/
+# Uygulamadan kaydedilen videolar (hazır videolar otonom/video/ içinde)
+cad2/otonom/senaryo_*/*.mp4
+cad2/projeler/**/*.mp4

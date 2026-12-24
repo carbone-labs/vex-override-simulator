@@ -47,6 +47,7 @@ class Robot:
         j = model.joint(prefix + "root")
         self.qadr, self.vadr = model.jnt_qposadr[j.id], model.jnt_dofadr[j.id]
         self.foot = [model.geom(f"{prefix}foot{i}").id for i in range(len(self.wheels))]
+        self._foot_b = [int(model.geom_bodyid[g]) for g in self.foot]
         self.wjoint = [model.jnt_dofadr[model.joint(prefix + w["joint"]).id] if w.get("joint") else None for w in self.wheels]
         self.mech = {}
         for k, v in self.mechanisms.items():
@@ -101,57 +102,63 @@ class Robot:
                 d.ctrl[v["act"]] = 1.0 if is_open else -1.0
                 continue
             if s:
-                self.goal[k] = float(np.clip(self.goal[k] + s * v["speed"] * dt, lo, hi))
+                self.goal[k] = min(hi, max(lo, self.goal[k] + s * v["speed"] * dt))
             # servo hedefi, hedefe motorun azami hızıyla yaklaşır (sıçrama yok)
             step = v["speed"] * dt
-            self.target[k] += float(np.clip(self.goal[k] - self.target[k], -step, step))
+            self.target[k] += min(step, max(-step, self.goal[k] - self.target[k]))
             d.ctrl[v["act"]] = self.target[k]
         self._drive()
         for s in ("L", "R"):
             self.enc[s] += self.side_v[s] / self.drive.wheel_r * dt
 
     def foot_normals(self):
-        N = np.zeros(len(self.foot))
-        n = self.d.ncon
+        """Her tekerin zemin/parça normal kuvveti (N), liste."""
+        N = [0.0] * len(self.foot)
+        d = self.d
+        n = d.ncon
         if not n:
             return N
-        c = self.d.contact
-        g1, g2 = c.geom1[:n], c.geom2[:n]
-        if not hasattr(self, "_foot_idx"):
+        if getattr(self, "_foot_m", None) is not self.m:
+            self._foot_m = self.m
             self._foot_idx = np.full(self.m.ngeom, -1)
             self._foot_idx[self.foot] = np.arange(len(self.foot))
-        i1, i2 = self._foot_idx[g1], self._foot_idx[g2]
-        f6 = np.zeros(6)
-        for k in np.nonzero((i1 >= 0) | (i2 >= 0))[0]:
-            mujoco.mj_contactForce(self.m, self.d, int(k), f6)
-            N[max(i1[k], i2[k])] += abs(f6[0])
+        c = d.contact
+        i = self._foot_idx[c.geom].max(axis=1)                # (n, 2) -> teker sırası ya da -1
+        ks = np.nonzero(i >= 0)[0]
+        if len(ks):
+            f = d.efc_force
+            for t, a, dim in zip(i[ks].tolist(), c.efc_address[ks].tolist(), c.dim[ks].tolist()):
+                if a >= 0:                                    # piramit koni: normal = kenar kuvvetlerinin toplamı
+                    N[t] += abs(float(f[a]) if dim == 1 else float(f[a:a + 2 * (dim - 1)].sum()))
         return N
 
     def _drive(self):
+        """Teker kuvvetleri. Fizik adımı başına robot başına bir kez çalışır; hız için küçük vektörler düz sayıyla hesaplanır."""
         m, d, P = self.m, self.d, self.drive
-        b, out = self.body, np.zeros(m.nv)
-        R = d.xmat[b].reshape(3, 3)
-        fwd, right = R[:, 1].copy(), R[:, 0].copy()
-        fwd[2] = right[2] = 0
-        fn, rn = math.hypot(fwd[0], fwd[1]), math.hypot(right[0], right[1])
+        b = self.body
+        r = d.xmat[b].tolist()
+        fx, fy, rx, ry = r[1], r[4], r[0], r[3]               # ileri (+y) ve sağ (+x) yönlerin yataydaki izi
+        fn, rn = math.hypot(fx, fy), math.hypot(rx, ry)
         N = self.foot_normals()
-        vel6 = np.zeros(6)
         w0 = P.free_rpm / 60 * 2 * math.pi
-        V = []                                            # her tekerin temas noktası hızı
-        for i in range(len(self.wheels)):
-            mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_GEOM, self.foot[i], vel6, 0)
-            V.append(vel6[3:].copy())
-        side_v = {}
-        for s in ("L", "R"):
-            vs = [float(V[i] @ fwd) / max(fn, 1e-9) for i, w in enumerate(self.wheels) if w["side"] == s]
-            side_v[s] = sum(vs) / len(vs) if vs else 0.0
+        cx, cy, cz = d.subtree_com[m.body_rootid[b]].tolist()
+        pos = d.geom_xpos[self.foot].tolist()
+        # temas küresi merkezinin hızı (küre ayrı bir teker gövdesinde olabilir): v + w x (p - com)
+        V = [(vx + wy * (p[2] - cz) - wz * (p[1] - cy), vy + wz * (p[0] - cx) - wx * (p[2] - cz))
+             for p, (wx, wy, wz, vx, vy, vz) in zip(pos, d.cvel[self._foot_b].tolist())]
+        if not hasattr(self, "_yan"):
+            self._yan = {s: [i for i, w in enumerate(self.wheels) if w["side"] == s] for s in ("L", "R")}
+        side_v = {s: sum((V[i][0] * fx + V[i][1] * fy) / max(fn, 1e-9) for i in ids) / len(ids) if ids else 0.0
+                  for s, ids in self._yan.items()}
         self.side_v = side_v
-        F_lat_center = 0.0
+        ox, oy, oz = d.xpos[b].tolist()
+        FX = FY = TX = TY = TZ = 0.0                          # gövde merkezine toplam kuvvet ve moment (dünya)
         if fn > 1e-3 and rn > 1e-3:
-            fwd, right = fwd / fn, right / rn
+            fx, fy, rx, ry = fx / fn, fy / fn, rx / rn, ry / rn
+            F_lat_center = 0.0
             ts = P.motors_per_side * P.stall_torque
             for s, cmd in (("L", self.cmd["left"]), ("R", self.cmd["right"])):
-                ids = [i for i, w in enumerate(self.wheels) if w["side"] == s]
+                ids = self._yan[s]
                 wv = side_v[s] / P.wheel_r
                 tau = 3.0 * ts * (cmd - wv / w0)
                 # motor eğrisi: sürerken moment hızla doğrusal düşer; frenlerken (moment hıza ters) durma momentine kadar
@@ -160,27 +167,30 @@ class Robot:
                 if s in self.coast and cmd == 0:
                     tau = 0.0
                 F = max(-P.side_force_max, min(P.side_force_max, tau / P.wheel_r))
-                Ns = float(N[ids].sum())
+                Ns = sum(N[i] for i in ids)
                 if Ns <= 1e-6:
                     continue
                 for i in ids:
-                    w, Ni = self.wheels[i], float(N[i])
-                    p = d.geom_xpos[self.foot[i]].copy()
+                    Ni = N[i]
                     lon = max(-P.mu * Ni, min(P.mu * Ni, F * Ni / Ns))
-                    mu_s = P.mu_omni_side if w["omni"] else P.mu
-                    vl = float(V[i] @ right)
+                    mu_s = P.mu_omni_side if self.wheels[i]["omni"] else P.mu
+                    vl = V[i][0] * rx + V[i][1] * ry
                     if P.lateral_center:
                         lat, F_lat_center = 0.0, F_lat_center - P.k_slip * vl
                     else:
                         lat = max(-mu_s * Ni, min(mu_s * Ni, -P.k_slip * vl))
-                    p[2] -= P.wheel_r
-                    mujoco.mj_applyFT(m, d, lon * fwd + lat * right, np.zeros(3), p, b, out)
+                    gx, gy = lon * fx + lat * rx, lon * fy + lat * ry
+                    ax, ay, az = pos[i][0] - ox, pos[i][1] - oy, pos[i][2] - P.wheel_r - oz
+                    FX, FY = FX + gx, FY + gy
+                    TX, TY, TZ = TX - az * gy, TY + az * gx, TZ + ax * gy - ay * gx
             if P.lateral_center:
-                g = P.mu * float(N.sum())
+                g = P.mu * sum(N)
                 F_lat_center = max(-g, min(g, F_lat_center / max(1, len(self.wheels))))
-                p = d.xpos[b].copy(); p[2] = 0
-                mujoco.mj_applyFT(m, d, F_lat_center * right, np.zeros(3), p, b, out)
-        d.qfrc_applied[self.vadr:self.vadr + 6] = out[self.vadr:self.vadr + 6]
+                gx, gy = F_lat_center * rx, F_lat_center * ry
+                FX, FY, TX, TY = FX + gx, FY + gy, TX + oz * gy, TY - oz * gx       # gövde merkezinin altı, z = 0
+        # serbest eklem: kuvvet dünya, moment gövde çerçevesinde
+        d.qfrc_applied[self.vadr:self.vadr + 6] = [FX, FY, 0.0, r[0] * TX + r[3] * TY + r[6] * TZ,
+                                                   r[1] * TX + r[4] * TY + r[7] * TZ, r[2] * TX + r[5] * TY + r[8] * TZ]
         for w, dof in zip(self.wheels, self.wjoint):     # tekerleri görsel olarak zemin hızında döndür
             if dof is not None:
                 d.qvel[dof] = w.get("sign", 1) * side_v[w["side"]] / P.wheel_r

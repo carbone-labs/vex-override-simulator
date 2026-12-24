@@ -15,6 +15,19 @@ import numpy as np
 ROBOTLAR = ("assembly2", "axon")
 
 
+def sapma(s, jitter, rng, eksen=None):
+    """Başlangıç pozuna yerleştirme hatası; eksen = 0/1: robot duvara yaslı, hata yalnız duvar boyunca."""
+    x, y, a = s
+    ex = rng.uniform(-1, 1) * jitter[0]
+    ey = rng.uniform(-1, 1) * jitter[0]
+    ea = rng.uniform(-1, 1) * jitter[1]
+    if eksen == 0:
+        ey = ea = 0.0
+    elif eksen == 1:
+        ex = ea = 0.0
+    return x + ex, y + ey, a + ea
+
+
 class Proje:
     def __init__(self, klasor, veri):
         self.klasor, self.veri = klasor, veri
@@ -78,15 +91,7 @@ class Proje:
         for i in range(len(self.robotlar)):
             x, y, a = self.baslangic(i)
             if jitter:
-                ex = rng.uniform(-1, 1) * jitter[0]
-                ey = rng.uniform(-1, 1) * jitter[0]
-                ea = rng.uniform(-1, 1) * jitter[1]
-                eksen = duvar[i] if duvar else None
-                if eksen == 0:
-                    ey = ea = 0.0
-                elif eksen == 1:
-                    ex = ea = 0.0
-                x, y, a = x + ex, y + ey, a + ea
+                x, y, a = sapma((x, y, a), jitter, rng, duvar[i] if duvar else None)
             out.append((x, y, a))
         return out
 
@@ -106,6 +111,55 @@ class Proje:
         return Runner(mac, [(i, self.yol(i), kaynaklar.get(i)) for i in range(len(self.robotlar))])
 
 
+def donuk(s):
+    """Kırmızı başlangıç pozunun mavideki karşılığı: saha merkezi etrafında 180° döner (saha buna göre simetriktir)."""
+    x, y, a = s
+    return (-x, -y, math.remainder(a + math.pi, 2 * math.pi))
+
+
+class Karsilasma:
+    """2'ye 2 maç. kadro: [dict(ittifak "kirmizi"/"mavi", takim, robot, taraf, baslangic, on_yukleme, yol, kaynak)]
+    Robot kayıtları kırmızıya göre yazılır (projedeki gibi); mavinin kodu değişmez, robotu sahada 180° döndürülmüş başlar.
+    kadro düz veridir (süreçler arası gönderilebilir); kod metni kurulurken okunup içine alınır."""
+
+    def __init__(self, kadro, sure=15.0, awp="6/2"):
+        self.kadro, self.sure, self.awp = kadro, float(sure), awp
+
+    @staticmethod
+    def uye(pr, i, ittifak, takim=""):
+        r = pr.robotlar[i]
+        return dict(ittifak=ittifak, takim=takim, robot=r["robot"], taraf=r["taraf"], baslangic=pr.baslangic(i),
+                    on_yukleme=bool(r.get("on_yukleme")), yol=pr.yol(i), kaynak=pr.kaynak(i))
+
+    @classmethod
+    def projelerden(cls, kirmizi, mavi):
+        """İki proje; süre ve AWP eşiği kırmızı projeden."""
+        return cls([cls.uye(pr, i, al, pr.ad) for pr, al in ((kirmizi, "kirmizi"), (mavi, "mavi")) for i in range(len(pr.robotlar))],
+                   kirmizi.sure, kirmizi.awp)
+
+    @property
+    def ittifaklar(self):
+        return [1 if u["ittifak"] == "kirmizi" else -1 for u in self.kadro]
+
+    def baslangiclar(self, jitter=None, rng=None, duvar=None):
+        ham = []
+        for i, u in enumerate(self.kadro):
+            s = tuple(u["baslangic"])
+            if jitter:
+                s = sapma(s, jitter, rng, duvar[i] if duvar else None)
+            ham.append(s if u["ittifak"] == "kirmizi" else donuk(s))
+        return ham
+
+    def mac(self, visual=True):
+        from .game import Match
+        return Match([u["robot"] for u in self.kadro], self.baslangiclar(), preload=[u["on_yukleme"] for u in self.kadro],
+                     visual=visual, seconds=self.sure, awp=self.awp, ittifak=self.ittifaklar)
+
+    def kosucu(self, mac):
+        from .vexcode import Runner
+        return Runner(mac, [(i, u["yol"], u["kaynak"]) for i, u in enumerate(self.kadro)])
+
+
 def yerlesim_kontrol(mac):
     """Başlangıç konumu uyarıları (mac.reset(starts) sonrası, fizik adımı atılmadan).
 
@@ -121,7 +175,7 @@ def yerlesim_kontrol(mac):
         P = mac._corners(i)
         if float(np.abs(P[:, :2]).max()) > WALL_FACE:
             uyarilar.append((i, "saha dışına / duvara taşıyor"))
-        if float((P[:, 0] + P[:, 1]).max()) > mac.cfg.line_tolerance:
+        if float((mac.alliance[i] * (P[:, 0] + P[:, 1])).max()) > mac.cfg.line_tolerance:
             uyarilar.append((i, "otonom çizgisini geçiyor (rakip yarı saha)"))
     n = d.ncon
     goruldu = set()

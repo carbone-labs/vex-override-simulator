@@ -44,7 +44,7 @@ Durum işaretleri:
 | Goal konumları | Her goal bir duvara 1, diğerine 2 karo uzaklıkta (yalnız şekil açıklamasında) | ±0,598 / ±1,196 m | ✅ |
 | Toggle | 4 adet, her duvarın ortasında, üçgen kesitli, 656 mm uzunluk | 4 adet, duvar ortalarında | ✅ |
 | Başlangıçta nötr goal'ler | İçlerinde birer sarı/sarı pin var | var | ✅ |
-| Otonom çizgisi | Köşegen boyunca **iki beyaz bant ve aralarındaki şerit**; orta sahanın etrafından dolanır | Tek köşegen (x+y=0), 2 cm tolerans | ⚠️ Bant genişliği ve orta saha karesi Ek A'da |
+| Otonom çizgisi | Köşegen boyunca **iki beyaz bant ve aralarındaki şerit**; orta sahanın etrafından dolanır | Bantlar x+y = ±45 mm'ye kadar, orta saha \|x\|+\|y\| ≤ 612 mm (saha CAD'inden ölçüldü) | ✅ |
 | Yükleyiciler (Loader) | 4 adet, köşelerde | yok | ⚠️ Yalnız sürüş döneminde kullanılır; otonomu etkilemez |
 
 ## 2. Başlangıç (SG1, SG5)
@@ -87,9 +87,9 @@ Kılavuzdaki SG-1 şeklinde de her çeyrekte duvara dayalı bir robot var. Kural
 | AWP: ihlal | Otonomda hiçbir ihlal (küçük ya da büyük) olmamalı | yalnız çizgi ihlali | ⚠️ |
 | AWP: devrilme | **Kılavuzda yok** | Robot devrilirse AWP yok | ❌ Simülasyon fazladan bir koşul koyuyor |
 | Bölgesel şampiyona / Signature etkinlikleri | 7 yarım ve 3 goal | yok | ⚠️ Seçenek olabilir |
-| Çizgi ihlali (SG7) | Otonomda karşı taraftaki **karolara, oyun parçalarına ya da saha öğelerine değmek** yasak; havada geçmek değmek sayılmaz | Robotun herhangi bir köşesi x+y > 2 cm olursa ihlal (havada olsa bile) | ⚠️ Kılavuz "değme" diyor, simülasyon "geçme" sayıyor |
-| Çizgi üzerindeki parçalar | Çizgide başlayan 28 parça nötr | ayrım yok | ⚠️ |
-| Otonom bonusu | En çok puanı alan ittifaka 12 puan; eşitlikte 6+6; ihlal yapan kaybeder | yok | ⚠️ 2v2 aşamasında gerekir |
+| Çizgi ihlali (SG7) | Otonomda karşı taraftaki **karolara, oyun parçalarına ya da saha öğelerine değmek** yasak; havada geçmek değmek sayılmaz | Değme ihlaldir, havadan geçme değildir (karar 24 Aralık) | ✅ |
+| Çizgi üzerindeki parçalar | Çizgide başlayan 28 parça nötr | aynı 28 parça (Şekil SG-7) | ✅ |
+| Otonom bonusu | En çok puanı alan ittifaka 12 puan; eşitlikte 6+6; ihlal yapan kaybeder, ikisi de yaparsa bonus yok (GG13) | aynı (2'ye 2 maçta) | ✅ |
 
 ## 5. Hareketi etkileyen diğer kurallar
 

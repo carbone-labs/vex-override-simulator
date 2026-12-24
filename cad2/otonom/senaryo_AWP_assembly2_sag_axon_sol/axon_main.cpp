@@ -41,11 +41,12 @@ digital_out PinKiskac = digital_out(Brain.ThreeWirePort.A);   // true = ACIK (bi
 const double KAFA_DIK   = 1386;  // motor derecesi: kafa 90 derece (pin dik)
 const double KALDIR_UST = 700;   // motor derecesi: yigini pinli goal'un ustune kaldir (~205 mm)
 const double MERKEZ_MM  = 662;   // duvardan karenin ortasina (iki yigin + iki kirmizi goal'un tam ortasi)
-const double UZAN_YIGIN = 176;   // merkezden kosegen boyunca: kiskac yigin ekseninde
-const double DON_YIGIN  = 194;   // yigindan merkeze geri (donusun kaydirmasi dahil)
+const double UZAN_712   = 184;   // merkezden kosegen boyunca: kiskac yigin 712 ekseninde
+const double UZAN_1126  = 182;   // ayni, yigin 1126
+const double DON_YIGIN  = 196;   // yigindan merkeze geri (donusun kaydirmasi dahil)
 const double UZAN_GOAL  = 230;   // goal'e: on yuz goal tabanina dayanir, konum hatasi sifirlanir
 const double DON_GOAL   = 196;   // dayanmadan sonra merkeze geri
-const double UZAN_HIZ   = 60;    // kosegen hizi (yuzde)
+const double UZAN_HIZ   = 100;   // kosegen hizi (yuzde)
 const double SUR_HIZ    = 90;    // surus hizi (yuzde)
 // Karenin koseleri (baslangicta robot doguya bakar = 0; saat yonu artar)
 const double SOL_GOAL   = 225;   // kuzeybati: kirmizi sol goal
@@ -57,7 +58,7 @@ const double YIGIN_1126 = 315;   // kuzeydogu
 void uzan(double yon, double mesafe) {
   Surus.turnToHeading(yon, degrees);
   waitUntil(Kafa.isDone() && Kaldirma.isDone());
-  Surus.setTimeout(650, msec);       // goal tabanina dayaninca komut zaman asimiyla biter
+  Surus.setTimeout(450, msec);       // goal tabanina dayaninca komut zaman asimiyla biter
   Surus.driveFor(forward, mesafe, mm, UZAN_HIZ, velocityUnits::pct);
   Surus.setTimeout(2, seconds);
   wait(120, msec);
@@ -69,8 +70,8 @@ void merkeze(double mesafe) {
 }
 
 // kosedeki yigini al: kavra, kaldirmaya basla, merkeze cekil
-void yigin_al(double yon) {
-  uzan(yon, UZAN_YIGIN);
+void yigin_al(double yon, double mesafe) {
+  uzan(yon, mesafe);
   PinKiskac.set(false);
   wait(160, msec);
   Kaldirma.spinToPosition(KALDIR_UST, degrees, 100, velocityUnits::pct, false);
@@ -98,7 +99,7 @@ void autonomous(void) {
   Brain.Timer.clear();
   Surus.setStopping(brake);
   Surus.setTurnVelocity(100, percent);
-  Surus.setTurnConstant(4.0);
+  Surus.setTurnConstant(6.0);
   Surus.setTurnThreshold(1);
   Surus.setTimeout(2, seconds);
   // Yonler: baslangicta robot doguya (sahaya) bakar = 0; 90 guney, 180 bati, 270 kuzey.
@@ -109,9 +110,9 @@ void autonomous(void) {
 
   // 2) dort kose: on yukleme pin'i, sonra iki yigin
   goale_koy(SOL_GOAL);
-  yigin_al(YIGIN_712);
+  yigin_al(YIGIN_712, UZAN_712);
   goale_koy(ALT_GOAL);
-  yigin_al(YIGIN_1126);
+  yigin_al(YIGIN_1126, UZAN_1126);
   goale_koy(SOL_GOAL);
   Brain.Screen.print("AXON bitti %.1f s", Brain.Timer.time(seconds));
 }

@@ -89,11 +89,12 @@ class Ctx:
         for dv in sorted(self.devices, key=lambda d: isinstance(d, Motor)):     # önce sürüş görevleri, sonra motorlar
             dv.control(dt)
         r = self.robot
+        ort = lambda xs: float(sum(xs)) / len(xs)              # her tikte çok çağrılır: numpy'siz
         motors = [d for d in self.devices if isinstance(d, Motor) and d.hwp]
         cmd = {}
         for s in ("L", "R"):
             ms = [m for m in motors if m.hwp["kind"] == "drive" and m.hwp["side"] == s]
-            cmd[s] = float(np.clip(np.mean([m.phys_out * m.hwp["sign"] for m in ms]), -1, 1)) if ms and self.enabled else 0.0
+            cmd[s] = min(1.0, max(-1.0, ort([m.phys_out * m.hwp["sign"] for m in ms]))) if ms and self.enabled else 0.0
             if ms and all(m.mode == "stop" and m.stopping == coast for m in ms) or not self.enabled:
                 r.coast.add(s)
             else:
@@ -105,7 +106,7 @@ class Ctx:
             ms = [m for m in motors if m.hwp["kind"] == "mech" and m.hwp["mech"] == k]
             if not ms or not self.enabled:
                 continue
-            f = float(np.mean([m.phys_out * m.hwp["sign"] for m in ms]))
+            f = ort([m.phys_out * m.hwp["sign"] for m in ms])
             lo, hi = v["range"]
             pos = [m for m in ms if m.mode == "pos"]
             if pos:                                   # konum komutu: servo hedefi motor hedefini geçmez

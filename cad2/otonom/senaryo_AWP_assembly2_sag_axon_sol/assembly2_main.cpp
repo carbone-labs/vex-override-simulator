@@ -60,7 +60,7 @@ void autonomous(void) {
   Brain.Timer.clear();
   Surus.setStopping(brake);
   Surus.setTurnVelocity(100, percent);
-  Surus.setTurnConstant(4.0);
+  Surus.setTurnConstant(6.0);
   Surus.setTurnThreshold(1);
   Surus.setTimeout(2, seconds);
 
@@ -86,6 +86,7 @@ void autonomous(void) {
   Surus.setTimeout(3, seconds);
   Surus.driveFor(forward, KUZEY_MM, mm, 100, velocityUnits::pct);
   Surus.turnToHeading(BATI_YON, degrees);
+  Surus.setTimeout(2100, msec);      // toggle'a carpinca yaslanip bekleme, hemen cekil
   Surus.driveFor(forward, BATI_MM, mm, 100, velocityUnits::pct);
   wait(100, msec);
   Surus.setTimeout(1, seconds);

@@ -78,6 +78,7 @@ class SahaView(QWidget):
         self.drag = None              # ("orbit"|"pan"|"robot", ...)
         self.ust_yazi = ""
         self.uyarilar = []
+        self.etiketler = None         # fonksiyon -> [(dünya konumu, yazı, renk)]; robotların üstündeki adlar
 
     # ------------------------------------------------------------ kurulum
     def kamera_sifirla(self):
@@ -133,6 +134,14 @@ class SahaView(QWidget):
             p.fillRect(0, 0, self.width(), 26, QColor(0, 0, 0, 170))
             p.setPen(QColor("white"))
             p.drawText(8, 18, self.ust_yazi)
+        for konum, yazi, renk in (self.etiketler() if self.etiketler and self.img is not None else ()):
+            q = self._ekran(konum)
+            if q is None:
+                continue
+            en = p.fontMetrics().horizontalAdvance(yazi)
+            p.fillRect(int(q[0] - en / 2 - 5), int(q[1] - 15), en + 10, 20, QColor(0, 0, 0, 170))
+            p.setPen(QColor(renk))
+            p.drawText(int(q[0] - en / 2), int(q[1]), yazi)
         y = 46
         if self.yerlesim:
             t = "YERLEŞİM: robotu sürükle = taşı, robotun üstünde tekerlek = döndür (Shift: 1°)"
@@ -162,6 +171,19 @@ class SahaView(QWidget):
         y = (1 - 2 * py / self.height()) * t
         d = fwd + x * right + y * up
         return pos, d / np.linalg.norm(d)
+
+    def _ekran(self, P):
+        """Dünya noktasının ekrandaki yeri (_isin'in tersi); kameranın arkasındaysa None."""
+        c = self.cam
+        az, el = math.radians(c.azimuth), math.radians(c.elevation)
+        fwd = np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
+        up = np.array([-math.sin(el) * math.cos(az), -math.sin(el) * math.sin(az), math.cos(el)])
+        d = np.asarray(P, float) - (np.array(c.lookat) - c.distance * fwd)
+        z = float(d @ fwd)
+        if z < .05:
+            return None
+        t = math.tan(math.radians(self.mac.model.vis.global_.fovy) / 2) * z
+        return (float(d @ np.cross(fwd, up)) / (t * self.width() / max(1, self.height())) + 1) * self.width() / 2, (1 - float(d @ up) / t) * self.height() / 2
 
     def _zemin(self, px, py):
         pos, d = self._isin(px, py)

@@ -53,6 +53,30 @@ def deneme(klasor, veri, kaynaklar, tohumlar):
     return out
 
 
+def mac_deneme(kadro, sure, awp, tohumlar):
+    """2'ye 2 maçın sapmalı denemeleri. Dönen: [(tohum, başlangıçlar, sonuç)]; sonuçta ittifak/bonus/kazanan ve program hataları."""
+    from vexsim.proje import Karsilasma
+    from vexsim.robots.kayitli import surum
+    K = Karsilasma(kadro, sure, awp)
+    anahtar = ("mac", tuple((u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"]) for u in kadro), sure, awp)
+    mac = _cache.get(anahtar)
+    if mac is None:
+        _cache.clear()
+        mac = _cache[anahtar] = K.mac(visual=False)
+    mac.reset(K.baslangiclar())
+    duvar = [mac.duvar_ekseni(i) for i in range(len(kadro))]
+    out = []
+    for t in tohumlar:
+        starts = K.baslangiclar(None if t == 0 else JITTER, np.random.default_rng(t), duvar)
+        mac.reset(starts)
+        R = K.kosucu(mac)                    # derleme hatası çağırana yükselir
+        r = R.run()
+        R.kapat()
+        hata = [f"r{i} program hatası: {p.error}" for i, p in enumerate(R.progs) if p and p.error]
+        out.append((t, [tuple(map(float, s)) for s in starts], dict(ittifak=r["ittifak"], bonus=r["bonus"], kazanan=r["kazanan"], hata=hata)))
+    return out
+
+
 def ozet(sonuclar):
     """Deneme listesinden özet (tohum 0 = nominal, hariç)."""
     from collections import Counter
