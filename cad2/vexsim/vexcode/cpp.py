@@ -33,7 +33,7 @@ INT_WORDS = {"int", "long", "short", "unsigned", "signed", "char", "size_t", "ui
              "int8_t", "int16_t", "int32_t", "int64_t"}
 BASE_WORDS = INT_WORDS | {"double", "float", "bool", "void", "auto", "string"}
 QUALIFIERS = {"const", "static", "volatile", "constexpr", "inline", "extern"}
-DEV_TYPES = {"motor": api.Motor, "motor_group": api.Motor, "inertial": api.Inertial, "smartdrive": api.SmartDrive,
+DEV_TYPES = {"motor": api.Motor, "motor_group": api.Motor, "inertial": api.Inertial, "gps": api.Gps, "smartdrive": api.SmartDrive,
              "drivetrain": api.SmartDrive, "digital_out": api.DigitalOut, "pneumatics": api.Pneumatics,
              "brain": None, "competition": None, "controller": None, "timer": api._Timer}
 NAMESPACES = {"vex", "std", "directionType", "rotationUnits", "distanceUnits", "velocityUnits", "percentUnits", "timeUnits",

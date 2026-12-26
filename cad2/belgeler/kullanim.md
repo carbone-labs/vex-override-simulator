@@ -35,7 +35,7 @@ Soldaki menü sayfalar arasında geçer. Uygulama ana sayfayla açılır; Ayarla
 | Ana sayfa | Örnek otonomu izlemek, son projeler, yeni proje |
 | Kod | Kodu düzenlemek ve 15 saniyeyi izlemek |
 | Maç | 2'ye 2 maç ([ayrıntı](mac-ve-takimlar.md)) |
-| AWP üretici | Otonom planı ve kodu üretmek ([ayrıntı](awp-uretici.md)) |
+| Otonom üretici | Maç (AWP) ya da Skills için plan ve kod üretmek ([ayrıntı](awp-uretici.md)) |
 | Robotlar | Hazır ve kayıtlı robotlar, CAD'den yeni robot ([ayrıntı](robot-kaydi.md)) |
 | Takımlar | Takım kayıtları ve maç geçmişi |
 | Kılavuz | Uygulama içi kullanım kılavuzu, arama, kısayollar |

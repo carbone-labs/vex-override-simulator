@@ -30,11 +30,13 @@ from uygulama.editor import CodeEditor                                          
 from uygulama.oynatici import Oynatici                                               # noqa: E402
 from uygulama.saha import KAMERALAR, SahaView                                        # noqa: E402
 from uygulama.simge import simge                                                     # noqa: E402
+from uygulama.skills_ayar import GpsDialog                                             # noqa: E402
 from uygulama.skor import GoalListesi, OlayListesi, Tabela                           # noqa: E402
 from vexsim.proje import ROBOTLAR, Proje, yerlesim_kontrol                           # noqa: E402
 from vexsim.game import AWP_ESIK, tutucu                                             # noqa: E402
 from vexsim.arena import robot_class                                                  # noqa: E402
 from vexsim.robots import kayitli                                                    # noqa: E402
+from vexsim.vexcode.gps import oku as gps_oku                                            # noqa: E402
 from vexsim.vexcode.interp import CppError, derle                                           # noqa: E402
 
 ORNEKLER = os.path.join(KOK, "otonom")
@@ -88,6 +90,10 @@ class RobotPanel(QFrame):
             x.setStyleSheet(f"color:{tema.SOLUK}")
             h.addWidget(x)
             h.addWidget(sb, 1)
+        self.b_gps = QPushButton("GPS")
+        self.b_gps.setToolTip(C("Robotun GPS sensörü"))
+        self.b_gps.clicked.connect(lambda: self.ana.gps_ayarla(self.i))
+        h.addWidget(self.b_gps)
         v.addLayout(h)
         self.durum = QLabel()                   # görev ve robotun durumu
         self.durum.setContentsMargins(14, 0, 14, 0)
@@ -368,7 +374,7 @@ class TestPenceresi(QDialog):
 
 
 # =============================================================================== ana pencere
-SAYFALAR = (("ana", "Ana sayfa"), ("kod", "Kod"), ("mac", "Maç"), ("sk", "Skills"), ("ur", "AWP üretici"), ("rob", "Robotlar"), ("tak", "Takımlar"))
+SAYFALAR = (("ana", "Ana sayfa"), ("kod", "Kod"), ("mac", "Maç"), ("sk", "Skills"), ("ur", "Otonom üretici"), ("rob", "Robotlar"), ("tak", "Takımlar"))
 ALT_SAYFALAR = (("kil", "Kılavuz"), ("ay", "Ayarlar"))
 
 
@@ -814,8 +820,10 @@ class Ana(Oynatici, QMainWindow):
                 pr.robotlar[i]["taraf"]
             pr.baslangiclar()
             AWP_ESIK[pr.awp]
+            for r in pr.robotlar:
+                gps_oku(r.get("gps"))
             robot_ayni = eski is not None and [(r["robot"], bool(r.get("on_yukleme"))) for r in eski.robotlar] == \
-                [(r["robot"], bool(r.get("on_yukleme"))) for r in pr.robotlar] and (eski.sure, eski.skills) == (pr.sure, pr.skills) and not getattr(self, "model_eski", False)
+                [(r["robot"], bool(r.get("on_yukleme"))) for r in pr.robotlar] and (eski.sure, eski.skills, eski.veri.get("yukleyiciler")) == (pr.sure, pr.skills, pr.veri.get("yukleyiciler")) and not getattr(self, "model_eski", False)
             if not robot_ayni:
                 self.sb.showMessage(C("Saha ve robotlar kuruluyor..."))
                 QApplication.processEvents()
@@ -848,6 +856,7 @@ class Ana(Oynatici, QMainWindow):
             self.paneller.append(p)
         self.ayar.setValue("son_proje", klasor)
         self.mac.cfg.awp_halves, self.mac.cfg.awp_goals = AWP_ESIK[pr.awp]
+        self.mac.gps = [gps_oku(r.get("gps")) for r in pr.robotlar]
         self._baslik()
         self.bastan()
         self.son_projeye_yaz()
@@ -1024,6 +1033,19 @@ class Ana(Oynatici, QMainWindow):
         self.model_eski = True
         if self.proje_ac(d):
             self.sayfa("kod")
+
+    def gps_ayarla(self, i):
+        r = self.pr.robotlar[i]
+        d = GpsDialog(self, r.get("gps"), ROBOT_AD.get(r["robot"], r["robot"]))
+        if d.exec() != QDialog.Accepted or d.deger() == r.get("gps"):
+            return
+        r.pop("gps", None)
+        if d.deger():
+            r["gps"] = d.deger()
+        self.mac.gps[i] = gps_oku(r.get("gps"))
+        self._json_degisti = True
+        self._baslik()
+        self.bastan()
 
     def kaynaklar(self):
         return {i: p.ed.toPlainText() for i, p in enumerate(self.paneller)}

@@ -3,7 +3,8 @@
 proje.json:
   ad, surum, oyun, sure_s, awp ("6/2" ya da "7/3"),
   mod ("skills": 60 saniyelik Skills otonomu, tek robot; yoksa normal otonom),
-  robotlar: [ {robot, taraf, baslangic: {x, y, yon_derece}, on_yukleme, kod, dil, gorev} ]
+  yukleyiciler (yalnız Skills): {alt: [parça], ust: [parça], bekleme_s}; vexsim/yukleyici.py,
+  robotlar: [ {robot, taraf, baslangic: {x, y, yon_derece}, on_yukleme, kod, dil, gorev, gps (isteğe bağlı; vexsim/vexcode/gps.py)} ]
 Koordinatlar metre; +x sahaya doğru (kırmızı sürücü kutusundan bakış), sağ = y < 0, yön 0° = +x, saat yönünün tersi +.
 """
 import json
@@ -104,7 +105,9 @@ class Proje:
     def mac(self, visual=True, jitter=None, rng=None):
         from .game import Match
         m = Match([r["robot"] for r in self.robotlar], self.baslangiclar(),
-                  preload=[bool(r.get("on_yukleme")) for r in self.robotlar], visual=visual, seconds=self.sure, awp=self.awp, skills=self.skills)
+                  preload=[bool(r.get("on_yukleme")) for r in self.robotlar], visual=visual, seconds=self.sure, awp=self.awp, skills=self.skills,
+                  yukleyici=self.veri.get("yukleyiciler") if self.skills else None,
+                  gps=[r.get("gps") for r in self.robotlar])
         if jitter:
             m.reset(self.baslangiclar(jitter, rng, [m.duvar_ekseni(i) for i in range(len(self.robotlar))]))
         return m
@@ -134,7 +137,7 @@ class Karsilasma:
     def uye(pr, i, ittifak, takim=""):
         r = pr.robotlar[i]
         return dict(ittifak=ittifak, takim=takim, robot=r["robot"], taraf=r["taraf"], baslangic=pr.baslangic(i),
-                    on_yukleme=bool(r.get("on_yukleme")), yol=pr.yol(i), kaynak=pr.kaynak(i))
+                    on_yukleme=bool(r.get("on_yukleme")), gps=r.get("gps"), yol=pr.yol(i), kaynak=pr.kaynak(i))
 
     @classmethod
     def projelerden(cls, kirmizi, mavi):
@@ -160,7 +163,7 @@ class Karsilasma:
     def mac(self, visual=True):
         from .game import Match
         return Match([u["robot"] for u in self.kadro], self.baslangiclar(), preload=[u["on_yukleme"] for u in self.kadro],
-                     visual=visual, seconds=self.sure, awp=self.awp, ittifak=self.ittifaklar)
+                     visual=visual, seconds=self.sure, awp=self.awp, ittifak=self.ittifaklar, gps=[u.get("gps") for u in self.kadro])
 
     def kosucu(self, mac):
         from .vexcode import Runner

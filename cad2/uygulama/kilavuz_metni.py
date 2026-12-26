@@ -45,7 +45,9 @@ Tek robotla oynanan 60 saniyelik otonom. Sol menüdeki **Skills** sayfasında oy
 - Boş goal'e yalnız pin konur; bardak + pin yığını onun üstüne gelir. Bardaktaki pin tek başına alınamaz.
 - AXON yerde yatan pinleri arka rulosuyla (port 8) alır: kafa yatık ve kaldırma aşağıdayken geri geri yanaş, `Rulo.spin(forward)`; pin kıskaca gelince kıskacı kapat.
 
-Henüz yok: yükleyicilerden parça almak, GPS sensörü, Skills kodunu otomatik üretmek.
+**Yükleyiciler:** sol duvarın iki köşesinde birer tane. Skills sayfasındaki **Yükleyiciler...** düğmesinden her birine sırayla hangi parçaların konacağını yaz (tek pin ya da bardak + pin). Parça yükleyicinin altında dik durur; robot onu alıp uzaklaşınca ayarladığın süre sonra yenisi konur. Sınır: toplam 3 kırmızı/sarı pin, 4 mavi/sarı pin ve 7 bardak. Yükleyici katı bir engeldir: AXON ve Assembly 2 yüksek kaldığı için oradan parça alamaz, alçak robotlar alabilir.
+
+**Kodu program yazsın:** **Otonom üretici** sayfasında türü "Skills otonomu" seç.
 """),
         en=("Skills (60 seconds)", """
 A 60-second autonomous played with one robot. It is played on the **Skills** page in the left menu: pick a project and press **Start Skills**. There are samples for AXON and Assembly 2; for your own, use the **New project** button on the same page. **Edit code** opens the project on the Code page.
@@ -58,7 +60,9 @@ A 60-second autonomous played with one robot. It is played on the **Skills** pag
 - Only a pin can go on an empty goal; a cup + pin stack goes on top of it. A pin cannot be taken out of its cup.
 - AXON picks up pins lying on the floor with its rear roller (port 8): with the head flat and the lift down, back up to the pin and run `Rulo.spin(forward)`; close the claw when the pin reaches it.
 
-Not available yet: taking pieces from the loaders, the GPS sensor, generating Skills code automatically.
+**Loaders:** one in each corner of the left wall. With the **Loaders...** button on the Skills page, list the pieces to place in each one, in order (a single pin or a cup + pin). The piece stands upright under the loader; when the robot takes it and drives away, the next one is placed after the time you set. Limits: 3 red/yellow pins, 4 blue/yellow pins and 7 cups in total. The loader is a solid obstacle: AXON and Assembly 2 are too tall to take pieces from it, low robots can.
+
+**Let the program write the code:** on the **Code generator** page choose the "Skills autonomous" type.
 """))),
     ("kisayol", dict(
         tr=("Kısayollar", """
@@ -73,7 +77,7 @@ Not available yet: taking pieces from the loaders, the GPS sensor, generating Sk
 | Ctrl+O | Proje aç |
 | Ctrl+N | Yeni proje |
 | Ctrl+Shift+N | CAD'den robot ekle |
-| Ctrl+G | AWP üretici |
+| Ctrl+G | Otonom üretici |
 | Ctrl+M | Maç |
 | Ctrl+K | Skills |
 | Ctrl+T | Takımlar |
@@ -93,7 +97,7 @@ Not available yet: taking pieces from the loaders, the GPS sensor, generating Sk
 | Ctrl+O | Open project |
 | Ctrl+N | New project |
 | Ctrl+Shift+N | Add a robot from CAD |
-| Ctrl+G | AWP generator |
+| Ctrl+G | Code generator |
 | Ctrl+M | Match |
 | Ctrl+K | Skills |
 | Ctrl+T | Teams |
@@ -143,9 +147,12 @@ Sample projects are never changed; when you press Save you are asked for a new f
 | Sürüş (`smartdrive`, `drivetrain`) | `driveFor`, `turnToHeading`, `turnFor`, `setTimeout` |
 | Motor, motor grubu | `spin`, `spinFor`, `spinToPosition`, `isDone` |
 | Inertial | `calibrate`, `heading`, `rotation` |
+| GPS (isteğe bağlı) | `xPosition`, `yPosition`, `heading`, `quality`, `setLocation` |
 | Piston (3 telli port) | `set(true)`, `set(false)` |
 | Brain | `Timer`, `Screen.print` |
 | Bekleme | `wait`, `waitUntil` |
+
+**GPS** Kod sayfasında robotun panelinden açılır: port, robottaki yeri, baktığı yön ve ölçüm hatası. Sahanın ortası (0, 0), 0 derece yukarı (+y) yönüdür. Duvara çok yakınken şeridi göremez, `quality` düşer ve konum donar. VEX hata payını mm olarak yayımlamadığı için hata büyüklüğü bir varsayımdır, ayardan değiştirebilirsin.
 
 Program `main()` ve `pre_auton()` bölümünü maçtan önce çalıştırır, sonra `autonomous()` çağrılır.
 """),
@@ -159,9 +166,12 @@ Program `main()` ve `pre_auton()` bölümünü maçtan önce çalıştırır, so
 | Drive (`smartdrive`, `drivetrain`) | `driveFor`, `turnToHeading`, `turnFor`, `setTimeout` |
 | Motor, motor group | `spin`, `spinFor`, `spinToPosition`, `isDone` |
 | Inertial | `calibrate`, `heading`, `rotation` |
+| GPS (optional) | `xPosition`, `yPosition`, `heading`, `quality`, `setLocation` |
 | Piston (3-wire port) | `set(true)`, `set(false)` |
 | Brain | `Timer`, `Screen.print` |
 | Waiting | `wait`, `waitUntil` |
+
+**GPS** is turned on in the robot's panel on the Code page: port, place on the robot, facing direction and measurement error. The field centre is (0, 0) and 0 degrees points up (+y). Very close to a wall it cannot see the strip: `quality` drops and the position freezes. VEX does not publish an accuracy in mm, so the error size is an assumption; you can change it in the settings.
 
 The program runs `main()` and `pre_auton()` before the match, then `autonomous()` is called.
 """))),
@@ -191,8 +201,8 @@ On the **Robots** page press **Add robot from CAD**.
 Weigh the robot and enter the mass; do not guess. A saved robot cannot be edited later, save it again under the same name.
 """))),
     ("uret", dict(
-        tr=("AWP üretici", """
-İki robot için otonom planı arar, simülasyonda ayarlar ve kodunu yazar.
+        tr=("Otonom üretici", """
+Otonom planı arar, simülasyonda ayarlar ve kodunu yazar. **Otonom türü** iki robotluk 15 saniyelik maç otonomu (AWP) ya da tek robotluk 60 saniyelik Skills olabilir.
 
 1. Sağ ve sol robotu, ön yüklemeyi, AWP eşiğini, dili ve en çok süreyi seç.
 2. **Üretmeye başla.** Planlar bulundukça tabloya gelir: önce AWP oranı, sonra puan, sonra hız. İstediğin an durdurabilirsin.
@@ -201,10 +211,12 @@ Weigh the robot and enter the mass; do not guess. A saved robot cannot be edited
 
 Planın akışındaki süreler tahmindir; projeye açıp çalıştırınca gerçek süreleri görürsün.
 
-**Sınırlar:** yerdeki tek pinler ve duvar dibindeki yığınlar kullanılmaz, rakip hesaba katılmaz. Bu yüzden 7/3 eşiğine ulaşan plan şimdilik yoktur.
+**Skills'te** planlar ortalama puana göre sıralanır: her plan, başlangıç yeri biraz kaydırılarak birkaç kez oynatılır. 60 saniyelik bir deneme uzun sürdüğü için en az 10 dakika ver. AXON yatan pinleri arka rulosuyla alır.
+
+**Maç otonomunda sınırlar:** yerdeki tek pinler ve duvar dibindeki yığınlar kullanılmaz, rakip hesaba katılmaz. Bu yüzden 7/3 eşiğine ulaşan plan şimdilik yoktur.
 """),
-        en=("AWP generator", """
-It searches for an autonomous plan for two robots, tunes it in simulation and writes the code.
+        en=("Code generator", """
+It searches for an autonomous plan, tunes it in simulation and writes the code. The **autonomous type** can be the 15-second match autonomous for two robots (AWP) or the 60-second Skills run for one robot.
 
 1. Choose the right and left robot, the preload, the AWP threshold, the language and the maximum time.
 2. **Start generating.** Plans appear in the table as they are found: first by AWP rate, then points, then speed. You can stop at any time.
@@ -213,7 +225,9 @@ It searches for an autonomous plan for two robots, tunes it in simulation and wr
 
 The times in the plan's timeline are estimates; open it as a project and run it to see the real ones.
 
-**Limits:** single pins on the floor and stacks along the wall are not used, and the opponent is not considered. For that reason no plan reaches the 7/3 threshold for now.
+**In Skills** plans are ranked by average points: each plan is played several times with the starting place slightly shifted. A 60-second trial takes a while, so give it at least 10 minutes. AXON picks up lying pins with its rear roller.
+
+**Limits in the match autonomous:** single pins on the floor and stacks along the wall are not used, and the opponent is not considered. For that reason no plan reaches the 7/3 threshold for now.
 """))),
     ("mac", dict(
         tr=("2'ye 2 maç ve takımlar", """

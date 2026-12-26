@@ -448,7 +448,7 @@ class MacPenceresi(Oynatici, QWidget):
         self._kos_kapat()
         self.izleyici = self.bak_t = self.sabit = None
         try:
-            imza = [(u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"]) for u in K.kadro], K.sure, K.awp
+            imza = [(u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"], u.get("gps")) for u in K.kadro], K.sure, K.awp, getattr(getattr(K, "pr", None), "veri", {}).get("yukleyiciler")
             if imza != self.imza:
                 self.sonuc.setText(C(self.KURULUYOR))
                 self.repaint()

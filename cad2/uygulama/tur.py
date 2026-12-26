@@ -8,12 +8,12 @@ from uygulama.dil import C
 
 # (sayfa, hedef, başlık, metin)
 ADIMLAR = (
-    ("ana", lambda a: a.menu["ana"].parentWidget(), "Her şey bu menüde", "Yedi bölüm var: ana sayfa, kod, maç, Skills, AWP üretici, robotlar ve takımlar. Kılavuz ve ayarlar altta."),
+    ("ana", lambda a: a.menu["ana"].parentWidget(), "Her şey bu menüde", "Yedi bölüm var: ana sayfa, kod, maç, Skills, otonom üretici, robotlar ve takımlar. Kılavuz ve ayarlar altta."),
     ("kod", lambda a: a.saha, "Saha", "Robotlar kodunu burada gerçek fizikle oynar. Sol sürükle döndürür, tekerlek yakınlaştırır."),
     ("kod", lambda a: a.kod_alani, "Kod", "Her robotun kodu ayrı panelde. Çalışan satır sarı yanar. Bir sayıyı değiştirip durursan maç baştan oynar."),
     ("kod", lambda a: a.alt_yigin, "Zaman akışı", "Her blok bir görev. Koddaki etiket aynı numarayı taşır: bloğa tıkla, o görevin satırları işaretlensin. Zamana tıklarsan maç o ana sarılır."),
     ("kod", lambda a: a.skor, "Skor ve AWP", "Puan, süre ve AWP için eksik kalanlar. AWP alınamazsa nedeni burada yazar."),
-    ("kod", lambda a: a.menu["mac"], "Rakibe karşı", "Maç bölümünde dört robot aynı sahada oynar. AWP üretici ise otonomu senin yerine arayıp kodunu yazar."),
+    ("kod", lambda a: a.menu["mac"], "Rakibe karşı", "Maç bölümünde dört robot aynı sahada oynar. Otonom üretici ise otonomu senin yerine arayıp kodunu yazar."),
     ("kod", lambda a: a.menu["sk"], "Skills", "Tek robotla 60 saniyelik otonom burada oynanır. Örnekler hazır; kendi Skills projeni de buradan açabilirsin."),
     ("ana", lambda a: a.menu["kil"], "Takılırsan", "Kılavuzda kısayollar, desteklenen komutlar ve sorun giderme var. Bu turu oradan yeniden açabilirsin."),
 )

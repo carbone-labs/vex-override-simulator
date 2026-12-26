@@ -18,7 +18,7 @@ def _fmt(color, bold=False, italic=False):
 class CppHighlighter(QSyntaxHighlighter):
     KEYWORDS = ("void int double float bool auto long unsigned char const if else while for do return break continue "
                 "true false using namespace include struct class switch case default static").split()
-    VEXTYPES = ("motor motor_group inertial smartdrive drivetrain digital_out pneumatics brain competition controller "
+    VEXTYPES = ("motor motor_group inertial smartdrive drivetrain gps digital_out pneumatics brain competition controller "
                 "vex").split()
     VEXCONST = ("forward reverse percent degrees turns mm inches msec sec seconds brake coast hold primary velocityUnits "
                 "rotationUnits distanceUnits timeUnits rpm dps ratio18_1 ratio36_1 ratio6_1 PORT\\d+").split()
@@ -57,7 +57,7 @@ class CppHighlighter(QSyntaxHighlighter):
 class PyHighlighter(QSyntaxHighlighter):
     KEYWORDS = ("def if elif else while for in return import from as True False None and or not break continue pass "
                 "global nonlocal lambda is try except finally with class").split()
-    VEXTYPES = ("Brain Motor MotorGroup SmartDrive DriveTrain Inertial DigitalOut Pneumatics Competition Controller Ports "
+    VEXTYPES = ("Brain Motor MotorGroup SmartDrive DriveTrain Inertial Gps DigitalOut Pneumatics Competition Controller Ports "
                 "GearSetting Thread").split()
 
     def __init__(self, doc):

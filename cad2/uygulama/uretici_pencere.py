@@ -1,4 +1,4 @@
-"""AWP üretici sayfası: robotları seç, başlat, bulunan planları izle; seçili planın akışı ve kodu yan yana etiketli görünür."""
+"""Otonom üretici sayfası: maç AWP'si (iki robot, 15 s) ya da Skills (tek robot, 60 s). Seçili planın akışı ve kodu etiketli görünür."""
 import json
 import os
 
@@ -11,27 +11,43 @@ from uygulama.akis import Gorev, ZamanAkisi
 from uygulama.dil import C, hata, sayi
 from uygulama.editor import CodeEditor
 from uygulama.mac_pencere import tablo
-from vexsim.uretici import calis
-from vexsim.uretici.yonet import Uretim
+from vexsim.uretici import calis, skills
+from vexsim.uretici.yonet import SkillsUretim, Uretim
 
 
 def yuzde(x):
     return f"{x:.0f}%" if C("evet") == "yes" else f"%{x:.0f}"
 
 
-def plan_gorevleri(s, i):
-    """Üretilen planda i. robotun görevleri: süreler plan tahmini, satırlar koddaki paragraflar (her işin başında bir yorum satırı vardır)."""
-    d, W, L = s["pl"]["D"][i], s["pl"]["W"][i], s["kaynak"][i].splitlines()
+def _paragraf(L, n):
+    """Koddaki ilk n görevin satır aralıkları (her işin başında bir yorum satırı vardır)."""
     bas = next((k for k, x in enumerate(L) if x.startswith(("void autonomous", "def autonomous"))), 0)
-    P = [k for k in range(bas + 1, len(L)) if L[k].strip().startswith(("//", "#")) and not L[k - 1].strip()][:len(d["adim"])]
+    out = []
+    for p in [k for k in range(bas + 1, len(L)) if L[k].strip().startswith(("//", "#")) and not L[k - 1].strip()][:n]:
+        son = p + 1
+        while son < len(L) and L[son].strip() and L[son].strip() != "}" and "creen.print" not in L[son]:
+            son += 1
+        out.append((p + 1, son))
+    return out + [(0, 0)] * (n - len(out))
+
+
+def skills_gorevleri(s):
+    """Üretilen Skills planının görevleri; süreler ayarlama sürüşünden."""
+    T, O = s["gorev"] + [s["son"]], s["ozet"]
+    return [Gorev(j + 1, t, parca, hedef, T[j], T[j + 1], range(k + 1, son + 1))
+            for j, ((t, parca, hedef), (k, son)) in enumerate(zip(O, _paragraf(s["kaynak"][0].splitlines(), len(O))))]
+
+
+def plan_gorevleri(s, i):
+    """Üretilen planda i. robotun görevleri: süreler plan tahmini, satırlar koddaki paragraflar."""
+    d, W = s["pl"]["D"][i], s["pl"]["W"][i]
+    P = _paragraf(s["kaynak"][i].splitlines(), len(d["adim"]))
     out, t0, ek = [], 0.0, 0.0
     for j, a in enumerate(d["adim"]):
         tur, ad = a[0]
         ek += W.get(j, 0)
         t1 = d["bitis"][a[0]] + ek
-        son = k = P[j] + 1 if j < len(P) else 0
-        while son and son < len(L) and L[son].strip() and L[son].strip() != "}" and "creen.print" not in L[son]:
-            son += 1
+        k, son = P[j]
         out.append(Gorev(j + 1, "koy" if tur == "pin" else tur, dict(pin="pin", koy="stack").get(tur, ad), "" if tur == "al" else ad, t0, t1, range(k + 1, son + 1)))
         t0 = t1
     return out
@@ -57,7 +73,7 @@ class UreticiPenceresi(QWidget):
         v = QVBoxLayout(sol)
         v.setContentsMargins(24, 26, 24, 20)
         v.setSpacing(5)
-        x = QLabel(C("AWP üretici"))
+        x = QLabel(C("Otonom üretici"))
         x.setFont(tema.baslik(24))
         x.setStyleSheet(f"color:{tema.BASLIK}")
         v.addWidget(x)
@@ -67,9 +83,16 @@ class UreticiPenceresi(QWidget):
             x = QLabel(C(t))
             x.setStyleSheet(f"color:{tema.SOLUK}")
             v.addWidget(x)
-        self.r, self.p = [], []
+            return x
+        self.tur = QComboBox()
+        self.tur.addItem(C("Maç otonomu, AWP (15 s)"), "awp")
+        self.tur.addItem(C("Skills otonomu (60 s)"), "skills")
+        yazi("Otonom türü")
+        v.addWidget(self.tur)
+        v.addSpacing(10)
+        self.r, self.p, self.y_r = [], [], []
         for i, (t, varsay) in enumerate((("Sağ robot, alt duvar", "assembly2"), ("Sol robot, sol duvar", "axon"))):
-            yazi(t)
+            self.y_r.append(yazi(t))
             c, k = QComboBox(), QCheckBox(C("Ön yükleme pin'i var"))
             c.addItems([adlar[x] for x in self.robotlar])
             c.setCurrentIndex(self.robotlar.index(varsay) if varsay in self.robotlar else 0)
@@ -90,7 +113,9 @@ class UreticiPenceresi(QWidget):
         self.dk.setValue(10)
         self.dk.setSuffix(C(" dakika"))
         for t, w in (("AWP eşiği", self.esik), ("Dil", self.dil), ("En çok süre", self.dk)):
-            yazi(t)
+            y = yazi(t)
+            if w is self.esik:
+                self.y_esik = y
             v.addWidget(w)
             v.addSpacing(8)
         self.b_basla = QPushButton(C("Üretmeye başla"))
@@ -110,7 +135,7 @@ class UreticiPenceresi(QWidget):
         v = QVBoxLayout(sag)
         v.setContentsMargins(24, 22, 24, 12)
         v.setSpacing(8)
-        self.mesaj = QLabel(C("Program sahayı ve robotların ölçülerini kullanarak plan arar, planları simülasyonda ayarlar ve sapmalı denemelerle sıralar."))
+        self.mesaj = QLabel()
         self.mesaj.setWordWrap(True)
         self.mesaj.setFont(tema.baslik(16))
         self.mesaj.setStyleSheet(f"color:{tema.BASLIK}")
@@ -130,7 +155,7 @@ class UreticiPenceresi(QWidget):
         self.tablo.doubleClicked.connect(lambda _: self.ac())
         self.tablo.setMinimumHeight(110)
         v.addWidget(self.tablo, 2)
-        y = QLabel(C("Sıralama: önce AWP oranı, sonra puan, sonra hız. Sonuçlar simülasyon içindir; gerçek robotta mesafeleri yeniden deneyin."))
+        self.y_sira = y = QLabel()
         y.setStyleSheet(f"color:{tema.SOLUK}; font-size:13px")
         y.setWordWrap(True)
         v.addWidget(y)
@@ -172,6 +197,31 @@ class UreticiPenceresi(QWidget):
         h0.addWidget(sag, 1)
         self.sira = []
         self.zam = QTimer(self, interval=300, timeout=self._izle)
+        self.tur.currentIndexChanged.connect(lambda _: self._tur_degisti())
+        self._tur_degisti()
+
+    @property
+    def sk(self):
+        return self.tur.currentData() == "skills"
+
+    def _tur_degisti(self):
+        """Maç AWP / Skills: gereken seçimler ve tablo başlıkları. Eski sonuçlar öbür türe ait olduğu için kaldırılır."""
+        sk = self.sk
+        for w in (self.y_r[1], self.r[1], self.p[1], self.y_esik, self.esik, self.ed[1]):
+            w.setVisible(not sk)
+        self.y_r[0].setText(C("Robot, sol çeyrekte başlar") if sk else C("Sağ robot, alt duvar"))
+        self.tablo.setHorizontalHeaderLabels([C(t) for t in (("Ortalama", "Deneme", "En düşük", "Son iş", "Görevler", "") if sk else ("AWP", "Deneme", "Puan", "Son iş", "Sağ robot", "Sol robot"))])
+        self.tablo.setColumnHidden(5, sk)
+        self.tablo.horizontalHeader().setSectionResizeMode(4, QHeaderView.Stretch if sk else QHeaderView.Interactive)
+        self.mesaj.setText(C("Tek robot için 60 saniyelik otonomlar aranır, simülasyonda ayarlanır ve sapmalı denemelerdeki ortalama puana göre sıralanır.") if sk else
+                           C("Program sahayı ve robotların ölçülerini kullanarak plan arar, planları simülasyonda ayarlar ve sapmalı denemelerle sıralar."))
+        self.y_sira.setText(C("Sıralama: önce ortalama puan, sonra en düşük puan, sonra hız. Sonuçlar simülasyon içindir; gerçek robotta mesafeleri yeniden deneyin.") if sk else
+                            C("Sıralama: önce AWP oranı, sonra puan, sonra hız. Sonuçlar simülasyon içindir; gerçek robotta mesafeleri yeniden deneyin."))
+        self.u, self.sira = None, []
+        self.tablo.setRowCount(0)
+        self.cubuk.setValue(0)
+        self.cubuk.setFormat("")
+        self._plan_goster()
 
     def _kiskac(self, i):
         k = self.r[i].currentIndex()
@@ -203,7 +253,8 @@ class UreticiPenceresi(QWidget):
             self._izle()
             return
         rb = [self.robotlar[c.currentIndex()] for c in self.r]
-        self.u = Uretim(rb, [k.isChecked() for k in self.p], self.esik.currentData(), "cpp" if self.dil.currentData() == "cpp" else "py", self.dk.value() * 60)
+        dil, sure = "cpp" if self.dil.currentData() == "cpp" else "py", self.dk.value() * 60
+        self.u = SkillsUretim(rb[0], self.p[0].isChecked(), dil, sure) if self.sk else Uretim(rb, [k.isChecked() for k in self.p], self.esik.currentData(), dil, sure)
         self.tablo.setRowCount(0)
         self.sira = []
         self._plan_goster()
@@ -211,7 +262,7 @@ class UreticiPenceresi(QWidget):
         self.zam.start()
 
     def _etkin(self, on):
-        for w in (*self.r, *self.p, self.esik, self.dil, self.dk):
+        for w in (self.tur, *self.r, *self.p, self.esik, self.dil, self.dk):
             w.setEnabled(on)
         if on:
             for i in (0, 1):
@@ -243,8 +294,13 @@ class UreticiPenceresi(QWidget):
         self.tablo.setRowCount(len(self.sira))
         for i, s in enumerate(self.sira):
             n, a = len(s["denemeler"]), sum(d[1] for d in s["denemeler"])
-            for j, t in enumerate((yuzde(100 * a / n) if n else "...", f"{a}/{n}" if n else C("sırada"), str(s["puan"]), f"{sayi(s['son'], 1)} s",
-                                   plan_ozeti(s, 0), plan_ozeti(s, 1))):
+            if self.sk:
+                H = (sayi(a / n, 1) if n else "...", str(n) if n else C("sırada"), str(min(d[1] for d in s["denemeler"])) if n else "...", f"{sayi(s['son'], 1)} s",
+                     "; ".join(g.ad if g.tur != "son" else C("Orta alanda bitiş") for g in skills_gorevleri(s)))
+            else:
+                H = (yuzde(100 * a / n) if n else "...", f"{a}/{n}" if n else C("sırada"), str(s["puan"]), f"{sayi(s['son'], 1)} s",
+                     plan_ozeti(s, 0), plan_ozeti(s, 1))
+            for j, t in enumerate(H):
                 self.tablo.setItem(i, j, QTableWidgetItem(t))
         self.tablo.resizeRowsToContents()
         if self.sira:
@@ -263,8 +319,8 @@ class UreticiPenceresi(QWidget):
             self._gosterilen = s
             return
         self._gosterilen, self.secili_gorev = s, None
-        self.gorevler = [plan_gorevleri(s, i) for i in (0, 1)]
-        for i, e in enumerate(self.ed):
+        self.gorevler = [skills_gorevleri(s), []] if self.sk else [plan_gorevleri(s, i) for i in (0, 1)]
+        for i, e in enumerate(self.ed[:len(s["kaynak"])]):
             e.dil_ayarla("py" if self.u.dil == "py" else "cpp")
             e.setPlainText(s["kaynak"][i])
             e.etiketle(self.gorevler[i])
@@ -274,11 +330,11 @@ class UreticiPenceresi(QWidget):
 
     def _akis(self):
         son = max((g.t1 for G in self.gorevler for g in G), default=0.0)
-        self.akis.ayarla(son, [dict(ad=self.adlar[self.u.robotlar[i]], ittifak=1, gorevler=self.gorevler[i]) for i in (0, 1)], [], self.secili_gorev, 15.0)
+        self.akis.ayarla(son, [dict(ad=self.adlar[self.u.robotlar[i]], ittifak=1, gorevler=self.gorevler[i]) for i in range(len(self.u.robotlar))], [], self.secili_gorev, 60.0 if self.sk else 15.0)
 
     def gorev_sec(self, i, no):
         self.secili_gorev = (i, no)
-        for k, e in enumerate(self.ed):
+        for k, e in enumerate(self.ed[:len(self.u.robotlar)]):
             e.etiketle(self.gorevler[k], no if k == i else None, goster=k == i)
         self._akis()
 
@@ -288,12 +344,12 @@ class UreticiPenceresi(QWidget):
         if s is None:
             return
         u = self.u
-        ad = f"AWP {self.adlar[u.robotlar[0]]} + {self.adlar[u.robotlar[1]]}"
-        kok, n = f"uretilen_{u.robotlar[0]}_{u.robotlar[1]}", 1
+        ad = f"Skills {self.adlar[u.robot]}" if self.sk else f"AWP {self.adlar[u.robotlar[0]]} + {self.adlar[u.robotlar[1]]}"
+        kok, n = f"uretilen_skills_{u.robot}" if self.sk else f"uretilen_{u.robotlar[0]}_{u.robotlar[1]}", 1
         while os.path.exists(os.path.join(self.klasor, f"{kok}_{n}")):
             n += 1
         d = os.path.join(self.klasor, f"{kok}_{n}")
-        veri = calis.proje_verisi(u.robotlar, u.yuk, u.esik, s["pl"], u.dil, f"{ad} ({n})")
+        veri = skills.proje_verisi(u.robot, u.on, s["pl"], u.dil, f"{ad} ({n})") if self.sk else calis.proje_verisi(u.robotlar, u.yuk, u.esik, s["pl"], u.dil, f"{ad} ({n})")
         try:
             os.makedirs(d)
             with open(os.path.join(d, "proje.json"), "w", encoding="utf8") as f:

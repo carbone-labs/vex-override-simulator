@@ -21,6 +21,7 @@ Kurallı olanlar:
   - Skills (RSC1-RSC5, skills=True): 60 s, tek robot, sahanın tamamı açık (çizgi kuralı ve AWP yok), goal'ler boş başlar.
     Kırmızı/mavi yarım kendi renginin çeyreğinde ya da ortada 5; sarı yarım çeyreğin toggle'ı çeyreğin rengindeyse (orta goal'de
     robot maçı orta alanda bitirirse) 10; orta alanda bitirmek 8. Çarpılan toggle bulunduğu çeyreğin rengine döner.
+  - Yükleyiciler (yalnız Skills): vexsim/yukleyici.py. Katıdır; parçalar kırmızı yükleyicinin altına dik konur.
   - AWP : kendi taraftaki 4 çeyrek goal'ünde >= 6 görünen yarım ve >= 2 goal'de >= 2'şer yarım; ceza yok; bitişte duvara temas yok.
 """
 import math
@@ -85,11 +86,15 @@ AWP_ESIK = {"6/2": (6, 2), "7/3": (7, 3)}          # SC8: normal etkinlik / Dün
 
 
 class Match:
-    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002, awp="6/2", ittifak=None, skills=False):
-        """ittifak: robot başına RED/BLUE; verilmezse hepsi kırmızı (tek ittifaklı proje)."""
+    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002, awp="6/2", ittifak=None, skills=False, yukleyici=None, gps=None):
+        """ittifak: robot başına RED/BLUE; verilmezse hepsi kırmızı (tek ittifaklı proje).
+        yukleyici: Skills'te kırmızı yükleyicilerin parça listeleri (proje.json "yukleyiciler", vexsim/yukleyici.py).
+        gps: robot başına GPS ayarı ya da None."""
         self.alliance = list(ittifak or [RED] * len(robots))
         self.ikili = BLUE in self.alliance              # karşılaşma: iki ittifak da sahada
         self.skills = skills
+        from .vexcode.gps import oku as gps_oku
+        self.gps = [gps_oku(g) for g in (gps or [None] * len(robots))]        # robot başına GPS ayarı (vexsim/vexcode/gps.py) ya da None
         if skills and (len(robots) != 1 or self.ikili):
             raise ValueError("Skills'te sahada tek robot olur (kırmızı)")
         self.cfg = c = Config3D()
@@ -113,6 +118,15 @@ class Match:
         self.rulo = {i: 0.0 for i, rn in enumerate(robots) if skills and rn == "axon"}      # arka rulo komutu (-1..1); + içeri
         if self.rulo:
             self.items += _yatan_pinler(_layout())
+        self.yuk = None
+        if skills:
+            from . import yukleyici as Y
+            liste = Y.oku(yukleyici)
+            yb, yi = Y.parcalar(liste, c, visual)
+            bodies += yb
+            self.items += yi
+            if yi:
+                self.yuk = Y.Yukleyiciler(self, liste, yi)
 
         def hook(spec, prefix):
             for i, rn in enumerate(robots):
@@ -138,7 +152,8 @@ class Match:
 
         bodies += [_toggle_xml(n, visual) for n in TOGGLES]
         self.arena = a = Arena(robots, pieces=True, visual=visual, dt=dt, starts=starts, extra_bodies=bodies, spec_hook=hook,
-                               tum_saha=self.ikili or skills, bos_goal=skills)
+                               tum_saha=self.ikili or skills, bos_goal=skills,
+                               yukleyici=tuple(self.yuk.sira) if self.yuk else () if skills else None)
         self.model, self.data, self.robots = a.model, a.data, a.robots
         m = self.model
         for n in TOGGLES:                               # pkg'nin sabit sarı çubuğu yerine menteşeli toggle
@@ -245,6 +260,9 @@ class Match:
         self.t, self.ended = 0.0, False
         self.ortada = False             # Skills: robot şu an orta alanda mı
         self.result = None
+        if self.yuk:
+            self.yuk.reset()
+            mujoco.mj_forward(m, d)
         self._carpisma()
         self.start_issues = self.start_rules()
 
@@ -271,7 +289,7 @@ class Match:
                     c, f = 0, 0
                 else:
                     c, f = STACKBIT | (hep & ~(BODYB[i] | GRIPB[i])), 2 | 4 | GOALBIT | STACKBIT
-            elif it["state"] == "rulo":
+            elif it["state"] in ("rulo", "bekliyor"):
                 c = f = 0
             else:
                 it["muaf"] = muafiyet(it["muaf"], self.data.xpos[it["body"]][:2],
@@ -659,6 +677,11 @@ class Match:
                 if any(mujoco.mj_geomDistance(m, d, int(gg), int(g), .002, fromto) < .002 for g in gs[near]):
                     out.append((i, "bir goal'e değiyor"))
                     break
+            if self.skills:
+                for ad in ("alt", "ust"):
+                    yg = m.geom(f"yukleyici_kırmızı_{ad}").id
+                    if any(mujoco.mj_geomDistance(m, d, yg, int(g), .002, fromto) < .002 for g in gs):
+                        out.append((i, "bir yükleyiciye değiyor"))
         for k in range(d.ncon):
             c = d.contact[k]
             if c.dist > .0005:
@@ -835,6 +858,8 @@ class Match:
                     self._try_grab(i)
         for i in self.rulo:
             self._rulo_adimi(i, seconds)
+        if self.yuk:
+            self.yuk.adim()
         mujoco.mj_kinematics(self.model, d)
         self._carpisma()
         self._check_toggles()
@@ -856,7 +881,7 @@ class Match:
         self.result = dict(ana, toggle={n: v for n, v in self.toggles.items() if v == RED},
                            robot_robot_temas_s=round(self.touch_rr, 2),
                            pin={self.robots[i].name: p["state"] for i, p in self.pre.items()},
-                           yigin={it["name"]: it["state"] for it in self.items if it["kind"] == "stack" and it["state"] != "field"},
+                           yigin={it["name"]: it["state"] for it in self.items if it["kind"] == "stack" and it["state"] not in ("field", "bekliyor")},
                            temas={f"{self.robots[i].name}: {n}": t for (i, n), t in sorted(self.touched.items(), key=lambda z: z[1])})
         if self.skills:
             self.result.update(skills=True, ortada=self.ortada, toggle={n: v for n, v in self.toggles.items() if v == TG_SIDE[n]})

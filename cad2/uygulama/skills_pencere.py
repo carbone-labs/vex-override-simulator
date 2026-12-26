@@ -6,12 +6,13 @@ import json
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget
 
 from uygulama import isci, tema
 from uygulama.adlar import RENK_AD, YER_AD, bas_buyuk, goal_adi
 from uygulama.dil import C, hata, sayi
 from uygulama.mac_pencere import MacPenceresi
+from uygulama.skills_ayar import YukleyiciDialog
 from uygulama.skor import yaz
 from vexsim import takim as T
 from vexsim.game import ORTA_PUAN, WEDGE
@@ -82,6 +83,15 @@ class SkillsPenceresi(MacPenceresi):
             h.addWidget(b)
         h.addStretch()
         v.addLayout(h)
+        h = QHBoxLayout()
+        b = QPushButton(C("Yükleyiciler..."))
+        b.clicked.connect(lambda: self.yukleyiciler())
+        h.addWidget(b)
+        self.yuk_ozet = QLabel()
+        self.yuk_ozet.setStyleSheet(f"color:{tema.SOLUK}")
+        h.addWidget(self.yuk_ozet, 1)
+        v.addLayout(h)
+        self.c_pr.currentIndexChanged.connect(self._yuk_ozeti)
         v.addSpacing(6)
         self.b_basla = QPushButton(C(self.BASLAT))
         self.b_basla.setProperty("ana", "1")
@@ -145,6 +155,7 @@ class SkillsPenceresi(MacPenceresi):
         for ad, k in ps + elle:
             c.addItem(ad, k)
         c.setCurrentIndex(max(0, next((i for i in range(c.count()) if ayni(c.itemData(i), eski)), 0)) if c.count() else -1)
+        self._yuk_ozeti()
 
     def _klasor_sec(self, _=None):
         d = QFileDialog.getExistingDirectory(self, C("Proje klasörü (içinde proje.json olan)"), T.KOK)
@@ -172,6 +183,61 @@ class SkillsPenceresi(MacPenceresi):
         acik = self.ana.pr is not None and os.path.normcase(os.path.abspath(self.ana.pr.klasor)) == os.path.normcase(os.path.abspath(k))
         if acik or self.ana.proje_ac(k):
             self.ana.sayfa("kod")
+
+    def _yuk_ozeti(self, _=None):
+        """Seçili projenin yükleyici listesinin kısa özeti."""
+        try:
+            y = Proje.ac(self.c_pr.currentData()).veri.get("yukleyiciler") or {}
+            a, b = len(y.get("alt") or []), len(y.get("ust") or [])
+        except (OSError, ValueError, KeyError, TypeError):
+            a = b = 0
+        yaz(self.yuk_ozet, C("altta {a}, üstte {b} parça", a=a, b=b) if a or b else C("kullanılmıyor"))
+
+    def yukleyiciler(self):
+        """Seçili projenin yükleyici listesini düzenle ve proje.json'a yaz. Örnek projeler değişmez, kopyası alınır."""
+        k, ana = self.c_pr.currentData(), self.ana
+        if not k:
+            return
+        ayni = lambda a, b: os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+        try:
+            pr = Proje.ac(k)
+        except (OSError, ValueError, KeyError) as e:
+            QMessageBox.warning(self, C("Proje açılamadı"), hata(e))
+            return
+        d = YukleyiciDialog(self, pr.veri.get("yukleyiciler"))
+        if d.exec() != QDialog.Accepted:
+            return
+        y = d.deger()
+        if not y["alt"] and not y["ust"]:
+            pr.veri.pop("yukleyiciler", None)
+        else:
+            pr.veri["yukleyiciler"] = y
+        if os.path.normcase(os.path.abspath(k)).startswith(os.path.normcase(os.path.join(T.KOK, "otonom"))):
+            QMessageBox.information(self, C("Örnek proje"), C("Örnek projeler değiştirilmez. Değişiklikleri yeni bir klasöre kaydedin."))
+            kok = os.path.join(T.KOK, "projeler")
+            os.makedirs(kok, exist_ok=True)
+            yeni = QFileDialog.getExistingDirectory(self, C("Projeyi kaydetmek için boş bir klasör seçin"), kok)
+            if not yeni:
+                return
+            if os.listdir(yeni):
+                QMessageBox.warning(self, C("Klasör dolu"), C("Lütfen boş bir klasör seçin."))
+                return
+            pr.kaydet(klasor=yeni)
+            self.secenekleri_doldur()
+            i = next((i for i in range(self.c_pr.count()) if ayni(self.c_pr.itemData(i), yeni)), -1)
+            if i < 0:
+                self.c_pr.addItem(C(pr.ad), yeni)
+                i = self.c_pr.count() - 1
+            self.c_pr.setCurrentIndex(i)
+        else:
+            pr.kaydet()
+            if ana.pr is not None and ayni(ana.pr.klasor, k):          # Kod sayfasında da açık: sahası yeni listeyle kurulsun
+                ana.pr.veri.pop("yukleyiciler", None)
+                if "yukleyiciler" in pr.veri:
+                    ana.pr.veri["yukleyiciler"] = pr.veri["yukleyiciler"]
+                ana.model_eski = True
+                ana.proje_ac(k)
+        self._yuk_ozeti()
 
     def karsilasma(self):
         k = self.c_pr.currentData()

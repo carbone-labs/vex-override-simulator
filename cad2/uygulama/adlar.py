@@ -45,6 +45,8 @@ def okunur(x, robot=str, kimlikler=None):
     x = re.sub(r"\btg_(left|right|top|bottom)\b", lambda m: f"{YER[m[1]]} toggle", x)
     x = re.sub(r"\b((?:red|blue|neu)_(?:left|right|top|bottom)|center) goal'üne", lambda m: f"{goal_adi(m[1])} goal'e", x)
     x = re.sub(r"\b(?:red|blue|neu)_(?:left|right|top|bottom)\b(?: goal\b)?", lambda m: f"{goal_adi(m[0].split()[0])} goal", x)
+    x = re.sub(r"yukleyici_(kırmızı|mavi)_(alt|ust)\w*", lambda m: f"{m[1]} {dict(alt='alt', ust='üst')[m[2]]} yükleyici", x)
+    x = re.sub(r"\bust yükleyici(?=ye|deki)", "üst yükleyici", x)
     x = x.replace("sabit saha parçası (goal tabanı/duvar küpası)", "goal tabanı ya da duvar küpası")
     x = x.replace(", alttaki pin'in üst yarımı bardağın koyu yarısında kaldı", "")
     x = re.sub(r"\bstack(\d+)\b", r"yığın \1", x)

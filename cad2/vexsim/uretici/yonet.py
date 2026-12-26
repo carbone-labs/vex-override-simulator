@@ -7,7 +7,7 @@ import ctypes
 import os
 import time
 
-from . import calis, plan
+from . import calis, plan, skills
 
 ILK_DENEME, PARCA, EN_COK_DENEME = 12, 4, 60
 AYAR_COK = 14                   # en çok bu kadar plan simülasyonda ayarlanır
@@ -159,5 +159,72 @@ class Uretim:
         t = list(range(s["verilen"] + 1, s["verilen"] + 1 + PARCA))
         s["verilen"] += PARCA
         self.isler[self.havuz.submit(calis.dene, self.robotlar, self.yuk, self.esik, s["pl"], s["kaynak"], self.dil, t)] = ("dene", s)
+        self.mesaj = "Planlar başlangıç hatasıyla deneniyor"
+        return True
+
+
+S_ILK, S_COK, S_AYAR, S_PLAN = 4, 20, 9, 5      # Skills: planın ilk/en çok deneme sayısı, ayarlanacak en çok plan, tutulacak en çok plan
+
+
+class SkillsUretim(Uretim):
+    """60 saniyelik tek robotlu otonom: planlar sapmalı denemelerdeki ortalama puana göre sıralanır. denemeler: [(tohum, puan, orta alanda mı)]"""
+
+    def __init__(self, robot, yuk, dil="cpp", sure=600.0):
+        super().__init__([robot], [yuk], dil=dil, sure=sure)
+        self.robot, self.on = robot, bool(yuk)
+        self.mesaj = "Robot ölçülüyor"
+
+    @staticmethod
+    def oran(s):
+        n = len(s["denemeler"])
+        return sum(d[1] for d in s["denemeler"]) / n if n else 0.0
+
+    def anahtar(self, s):
+        """Ortalama puan (henüz denenmemiş plan sapmasız puanının %85'iyle), sonra en düşük puan, sonra hız."""
+        n = len(s["denemeler"])
+        return (round(self.oran(s) if n else .85 * s["puan"], 1), min((d[1] for d in s["denemeler"]), default=0), -s["son"])
+
+    def _olcum(self, r):
+        self.profil[r[0]] = r[1]
+        self.asama, self.mesaj = "ara", "60 saniyelik planlar aranıyor"
+        self.isler[self.havuz.submit(skills.ara_isi, self.robot, self.on, r[1])] = ("ara",)
+
+    def _ara(self, r):
+        self.aday, self.mesaj = r
+        self.plan_mesaji = self.mesaj
+        self.aday, self.asama = self.aday[:S_AYAR], "calis"
+        if not self.aday:
+            self.dur(self.mesaj)
+
+    def _ayar(self, r, a):
+        if r["kaynak"] is None or r["puan"] <= 0:
+            self.elenen += 1
+            return
+        self.sonuc.append(dict(pl=a, ozet=a["ozet"], kaynak=r["kaynak"], awp=False, puan=r["puan"], son=r["son"], neden=r["neden"], hata=r["hata"],
+                               gorev=r["gorev"], denemeler=[], verilen=0))
+
+    def _is_ver(self):
+        kalan = self.sure - self.gecen()
+        ayarda = sum(1 for t in self.isler.values() if t[0] == "ayar")
+        eksik = sorted((s for s in self.sonuc if s["verilen"] < S_ILK), key=self.anahtar, reverse=True)
+        yeni = self.sira < len(self.aday) and kalan > .3 * self.sure and len(self.sonuc) + ayarda < S_PLAN
+        if yeni and (not eksik or not ayarda and self.isci > 1):         # tek işlemle: önce hazır planın denemeleri bitsin
+            a = self.aday[self.sira]
+            self.sira += 1
+            self.isler[self.havuz.submit(skills.ogret, self.robot, self.on, self.profil[self.robot], a, self.dil)] = ("ayar", a)
+            self.mesaj = f"{self.plan_mesaji}; {self.sira}. plan simülasyonda ayarlanıyor"
+            return True
+        if eksik:
+            return self._deneme_ver(eksik[0])
+        if ayarda or not self.sonuc:
+            return False
+        for s in self.siralama()[:2]:
+            if s["verilen"] < S_COK:
+                return self._deneme_ver(s)
+        return False
+
+    def _deneme_ver(self, s):
+        s["verilen"] += 1
+        self.isler[self.havuz.submit(skills.dene, self.robot, self.on, s["pl"], s["kaynak"], self.dil, [s["verilen"]])] = ("dene", s)
         self.mesaj = "Planlar başlangıç hatasıyla deneniyor"
         return True

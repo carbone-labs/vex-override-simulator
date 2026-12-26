@@ -36,7 +36,7 @@ STARTS = [(-1.448, -1.372, 0.0), (-1.0, -0.6, math.pi / 2), (1.448, 1.372, math.
 
 
 class Arena:
-    def __init__(self, robots=("assembly2",), pieces=True, visual=True, dt=0.002, starts=None, extra_bodies=(), spec_hook=None, tum_saha=False, bos_goal=False, **robot_kw):
+    def __init__(self, robots=("assembly2",), pieces=True, visual=True, dt=0.002, starts=None, extra_bodies=(), spec_hook=None, tum_saha=False, bos_goal=False, yukleyici=None, **robot_kw):
         self.dt = dt
         cfg = Config3D(visual=visual)
         lay = json.load(open(os.path.join(ASSETS, "layout.json")))
@@ -50,8 +50,17 @@ class Arena:
             else:
                 _pieces(cfg, lay, W, B)
             B = [b for b in B if 'name="pinpreload"' not in b]       # AXON'a özel ön yükleme parçası
+        if yukleyici is not None:            # Skills: katı yükleyiciler; yukleyici = kalkık duran kırmızılar
+            from . import yukleyici as Y
+            W += Y.govdeler(yukleyici, visual)
+            if visual:
+                ya, yw = Y.mesh_xml(yukleyici)
+                A.append(ya)
+                W.append(yw)
         if visual:
             for f in sorted(os.listdir(ASSETS)):
+                if yukleyici is not None and f == Y.MESH:
+                    continue
                 if f.startswith("field_") and f.endswith(".stl") and f != "field_ffca11.stl":
                     rgb = [int(f[-10:-4][i:i + 2], 16) / 255 for i in (0, 2, 4)]
                     A.append(f'<mesh name="{f[:-4]}" file="{f}" inertia="shell"/>')

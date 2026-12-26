@@ -38,7 +38,7 @@ Bu sayfadaki dosya yolları `cad2/` klasörüne göredir.
 - Proje dosyası `.py` ise kod Python olarak çalışır. Yeni projede dil seçilebilir. Örnek: `otonom/senaryo_A_python` (C++ senaryo A'nın aynısı, aynı sonucu verir).
 - **Dil:** Kod gerçek Python olarak çalışır; `for`, listeler, fonksiyonlar, `print` (robot ekranı listesine yazar) kullanılabilir.
 - **Kütüphane:** `from vex import *` ile VEX adları gelir:
-  - Nesneler: `Brain`, `Motor`, `MotorGroup`, `SmartDrive`, `Inertial`, `DigitalOut`, `Pneumatics`, `Competition`.
+  - Nesneler: `Brain`, `Motor`, `MotorGroup`, `SmartDrive`, `Inertial`, `Gps`, `DigitalOut`, `Pneumatics`, `Competition`.
   - Sabitler: `Ports.PORT1`, `GearSetting.RATIO_18_1`, `FORWARD`, `MM`, `PERCENT`, `MSEC` ...
   - Komutlar: `drive_for`, `turn_to_heading`, `spin_to_position(..., wait=False)`, `is_done()`, `brain.timer.time(MSEC)`, `wait(...)`, `sleep(...)`.
 - **Yükleme:** Yalnız `vex`, `math`, `random` modülleri yüklenebilir.

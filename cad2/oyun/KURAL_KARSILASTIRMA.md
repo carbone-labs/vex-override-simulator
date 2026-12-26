@@ -45,7 +45,7 @@ Durum işaretleri:
 | Toggle | 4 adet, her duvarın ortasında, üçgen kesitli, 656 mm uzunluk | 4 adet, duvar ortalarında | ✅ |
 | Başlangıçta nötr goal'ler | İçlerinde birer sarı/sarı pin var | var | ✅ |
 | Otonom çizgisi | Köşegen boyunca **iki beyaz bant ve aralarındaki şerit**; orta sahanın etrafından dolanır | Bantlar x+y = ±45 mm'ye kadar, orta saha \|x\|+\|y\| ≤ 612 mm (saha CAD'inden ölçüldü) | ✅ |
-| Yükleyiciler (Loader) | 4 adet, köşelerde | yok | ⚠️ Yalnız sürüş döneminde kullanılır; otonomu etkilemez |
+| Yükleyiciler (Loader) | 4 adet, köşelerde | Skills'te kırmızı yükleyiciler kullanılabilir (projede liste varsa); 15 saniyelik maçta yok | ⚠️ Maç otonomunda parça konamaz; yalnız engel olarak eksik |
 
 ## 2. Başlangıç (SG1, SG5)
 
@@ -134,6 +134,6 @@ Kılavuzdaki SG-1 şeklinde de her çeyrekte duvara dayalı bir robot var. Kural
 | Otonom çizgisi, AWP | Robot başladıktan sonra serbest; AWP yok | denetlenmez |
 | Yerde yatan pin | Robot alabilir | Yalnız AXON'un arka rulosu alır (kural: kafa yatık, pin robotun ekseninde). Şimdilik yalnız Skills'te açık |
 | Bardaktaki pin | - | Tek başına alınamaz; bardağıyla birlikte taşınır (kullanıcı kararı, 25 Aralık) |
-| Yükleyiciler | 7 pin ve 7 bardak, yalnız kırmızı yükleyicilerden | **yok** |
-| GPS | Sahada şerit zorunlu | sensör **yok** |
+| Yükleyiciler | 3 kırmızı/sarı, 4 mavi/sarı pin ve 7 bardak, yalnız kırmızı yükleyicilerden. Otonom Skills'te de konabilir (Soru-Cevap 3196, 6 Ağustos 2026) | İsteğe bağlı, sırası projede. Yükleyici katıdır, parça altında dik durur; robot uzaklaşınca ayarlanan süre sonra (başta 2 s) yenisi konur. AXON ve Assembly 2 sığmaz |
+| GPS | Sahada şerit zorunlu | İsteğe bağlı robot ayarı. Hata büyüklüğü (yaklaşık 15 mm, 0,5°) varsayımdır; VEX mm değeri yayımlamıyor |
 | Durma süresi (RSC5) | Eşitlik bozmada kullanılır | **yok** |

@@ -11,7 +11,7 @@ from . import api
 from .api import Blocker, VexError
 
 PRIM = r"(?:const\s+)?(?:int|double|float|bool|auto|long|unsigned|char|std::string|string)"
-DEVTYPES = ("motor", "motor_group", "inertial", "smartdrive", "digital_out", "pneumatics", "brain", "competition", "controller")
+DEVTYPES = ("motor", "motor_group", "inertial", "gps", "smartdrive", "digital_out", "pneumatics", "brain", "competition", "controller")
 
 
 class CppError(Exception):

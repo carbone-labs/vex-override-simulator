@@ -1,4 +1,5 @@
 """Arka plan işleri (ayrı süreçlerde, arayüz donmasın): 100 deneme testi ve video kaydı."""
+import json
 import math
 import os
 import re
@@ -42,7 +43,8 @@ def deneme(klasor, veri, kaynaklar, tohumlar):
     Dönen: [(tohum, başlangıçlar, sonuç)]"""
     from vexsim.robots.kayitli import surum
     pr = _proje(klasor, veri)
-    anahtar = (tuple((r["robot"], surum(r["robot"])) for r in pr.robotlar), tuple(bool(r.get("on_yukleme")) for r in pr.robotlar), pr.sure, pr.awp, pr.skills)
+    anahtar = (tuple((r["robot"], surum(r["robot"])) for r in pr.robotlar), tuple(bool(r.get("on_yukleme")) for r in pr.robotlar), pr.sure, pr.awp, pr.skills,
+               json.dumps([pr.veri.get("yukleyiciler"), [r.get("gps") for r in pr.robotlar]], sort_keys=True))
     mac = _cache.get(anahtar)
     if mac is None:
         _cache.clear()
@@ -73,7 +75,7 @@ def mac_deneme(kadro, sure, awp, tohumlar):
     from vexsim.proje import Karsilasma
     from vexsim.robots.kayitli import surum
     K = Karsilasma(kadro, sure, awp)
-    anahtar = ("mac", tuple((u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"]) for u in kadro), sure, awp)
+    anahtar = ("mac", tuple((u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"], json.dumps(u.get("gps"), sort_keys=True)) for u in kadro), sure, awp)
     mac = _cache.get(anahtar)
     if mac is None:
         _cache.clear()

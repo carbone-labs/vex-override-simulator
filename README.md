@@ -4,7 +4,7 @@ VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode 
 
 [![İki robotun otonomu oynarken kod ve zaman akışı](cad2/belgeler/tanitim/kod.gif)](cad2/belgeler/tanitim/tanitim.mp4)
 
-**[Tanıtım videosunu izle](cad2/belgeler/tanitim/tanitim.mp4)** (1 dakika): kod, görev etiketleri, 2'ye 2 maç, AWP üretici, robotlar, İngilizce ve açık tema.
+**[Tanıtım videosunu izle](cad2/belgeler/tanitim/tanitim.mp4)** (1 dakika): kod, görev etiketleri, 2'ye 2 maç, otonom üretici, robotlar, İngilizce ve açık tema.
 
 ## Neler yapıyor
 
@@ -13,7 +13,7 @@ VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode 
 - **Görev etiketleri:** Zaman akışındaki her görev, onu yapan kod satırlarıyla aynı numarayı taşır. Göreve tıklayınca maç o ana sarılır.
 - **100 deneme testi:** Başlangıç hatası ekleyip (±1 cm, ±1°) AWP yüzdesini ve başarısızlık nedenlerini verir.
 - **Robot ekleme:** STEP ya da STL dosyasından teker, kaldırma (tek kol, 4 bar, DR4B, asansör) ve kıskaç tanımlama.
-- **Skills otonomu:** 60 saniye, tek robot, Skills sahası ve puanlaması. Kendi sayfasında oynatılır. Hazır örnekler: `skills_axon` (68 puan), `skills_assembly2` (48 puan).
+- **Skills otonomu:** 60 saniye, tek robot, Skills sahası ve puanlaması. Kendi sayfasında oynatılır. Hazır örnekler: `skills_axon` (68 puan), `skills_assembly2` (48 puan). Kırmızı yükleyiciler, GPS sensörü ve otomatik kod üretme isteğe bağlıdır.
 - **AWP kodu üretme:** Sağ ve sol robot için plan arar, ayarlar, kodunu yazar.
 - **2'ye 2 maç:** Dört robot aynı sahada canlı; puan, 12 puanlık otonom bonusu, kazanma yüzdesi.
 - **Takımlar:** Numara, okul, robotlar, otonomlar ve maç geçmişi. Kayıtlar yalnız kendi bilgisayarınızda durur.
@@ -34,9 +34,9 @@ VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode 
 
 ![Skills sayfası, AXON 68 puan](cad2/belgeler/ekran/skills.png)
 
-**AWP üretici:** planlar, seçili planın akışı ve iki robotun kodu.
+**Otonom üretici:** planlar, seçili planın akışı ve iki robotun kodu.
 
-![AWP üretici](cad2/belgeler/ekran/uret.png)
+![Otonom üretici](cad2/belgeler/ekran/uret.png)
 
 | | |
 |---|---|
@@ -77,7 +77,7 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 | Ekran, kısayollar, projeler | [Uygulamayı kullanma](cad2/belgeler/kullanim.md) |
 | Desteklenen C++ ve Python komutları | [VEXcode desteği](cad2/belgeler/vexcode.md) |
 | Kendi robotunu ekleme | [Robot kaydı](cad2/belgeler/robot-kaydi.md) |
-| Otomatik otonom | [AWP kodu üretme](cad2/belgeler/awp-uretici.md) |
+| Otomatik otonom | [Otonom kodu üretme](cad2/belgeler/awp-uretici.md) |
 | Dört robotlu maç, takımlar | [2'ye 2 maç ve takımlar](cad2/belgeler/mac-ve-takimlar.md) |
 | Örnek senaryolar ve gerçekçilik | [Hazır otonom senaryoları](cad2/belgeler/otonom-senaryolari.md) |
 | Kılavuzla farklar | [Kural karşılaştırması](cad2/oyun/KURAL_KARSILASTIRMA.md) |
@@ -97,7 +97,7 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 - Sonuçlar gerçek robotla karşılaştırılarak ayarlanmadı. Lastik sürtünmesi ve bazı kütleler varsayımdır; gerçek robotta mesafeleri yeniden deneyin.
 - Yalnız otonom var (15 saniye maç, 60 saniye Skills), sürücü dönemi yok.
 - C++ kodu gerçek VEX derleyicisiyle değil, uygulamanın yorumlayıcısıyla çalışır. İşaretçi, sınıf ve `thread` desteklenmez.
-- AWP üretici rakip ittifakı hesaba katmaz ve 7 yarım / 3 goal eşiğine ulaşamaz.
+- Otonom üretici rakip ittifakı hesaba katmaz ve 7 yarım / 3 goal eşiğine ulaşamaz.
 - İngilizce arayüzde hazır kodların yorumları ve dışa aktarılan videonun içindeki yazılar Türkçe kalır.
 - Kurulum paketi (.exe) henüz yok.
 
@@ -108,8 +108,8 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 - [x] AWP kodu üretme
 - [x] 2'ye 2 maç ve takım kayıtları
 - [x] Yeni arayüz: ana sayfa, zaman akışı, görev etiketleri, kılavuz, İngilizce, açık tema
-- [x] 60 saniyelik Skills otonomu (yükleyiciler ve GPS hariç)
-- [ ] Skills: yükleyiciler, GPS, otomatik kod üretme
+- [x] 60 saniyelik Skills otonomu
+- [x] Skills: yükleyiciler, GPS, otomatik kod üretme
 - [ ] Gerçek robot ölçümleriyle ayar
 - [ ] Takımların gerçek maç istatistikleri
 - [ ] Hesap ve paylaşım

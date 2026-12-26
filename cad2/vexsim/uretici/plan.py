@@ -57,11 +57,16 @@ def _parca_uzaklik(A, B, P):
 
 
 class Harita:
-    """Bir robot için gidilebilir yerler, iş yanaşmaları ve yollar."""
+    """Bir robot için gidilebilir yerler, iş yanaşmaları ve yollar. Skills üreticisi (skills.py) bütün saha için genişletir."""
+    PAY = PAY
+    YARI, ADIM, TASI, ALCAK = True, .075, False, False     # yalnız kendi yarı saha; ara konum aralığı; hep yığın taşıyarak; yığın alçakta taşınır
+
+    def _saha(self):
+        return saha()
 
     def __init__(self, profil, taraf):
         self.p, self.taraf = profil, taraf
-        self.E, self.G, self.Y = saha()
+        self.E, self.G, self.Y = self._saha()
         self.P = np.array([e[:2] for e in self.E])
         self.r = np.array([e[2] for e in self.E])
         self.h = [e[3] for e in self.E]
@@ -71,10 +76,10 @@ class Harita:
         self.Rmax = max(profil.R.values())
         # yığın taşırken öne uzanan bardak (alçak engellerin üstünden geçer)
         tas = math.hypot(.041, (profil.al["uzan"] if profil.al else 0) - profil.kayma + .041)
-        self.Rt = np.array([max(profil.R[h], tas if h > .19 else 0) for h in self.h])
-        ks = np.arange(-1.55, 1.56, .075)
+        self.Rt = np.array([max(profil.R[h], tas if h > .19 or self.ALCAK else 0) for h in self.h])
+        ks = np.arange(-1.55, 1.56, self.ADIM)
         X = np.array([(x, y) for x in ks for y in ks])
-        self.N = X[self.bos(X)]
+        self.N = X[self.bos(X, (), self.TASI)]
         self.NN = self._gorus(np.repeat(self.N, len(self.N), 0), np.tile(self.N, (len(self.N), 1))).reshape(len(self.N), -1)
         self._yol, self._yan, self._is, self._kon = {}, {}, {}, {}
 
@@ -83,14 +88,15 @@ class Harita:
         """X noktalarında yerinde dönülebilir mi?"""
         X = np.atleast_2d(X)
         k = np.array([a not in haric for a in self.ad])
-        d = np.linalg.norm(X[:, None] - self.P[None], axis=-1) - self.r - (self.Rt if tasi else self.R) - PAY
-        return ((d[:, k] > 0).all(1) & (np.abs(X).max(1) < WALL_FACE - self.Rmax - PAY) & (X.sum(1) + math.sqrt(2) * self.Rmax < -.0))
+        d = np.linalg.norm(X[:, None] - self.P[None], axis=-1) - self.r - (self.Rt if tasi else self.R) - self.PAY
+        ok = (d[:, k] > 0).all(1) & (np.abs(X).max(1) < WALL_FACE - self.Rmax - self.PAY)
+        return ok & (X.sum(1) + math.sqrt(2) * self.Rmax < -.0) if self.YARI else ok
 
     def _gorus(self, A, B, haric=()):
         k = np.array([a not in haric for a in self.ad])
         out = np.empty(len(A), bool)
         for i in range(0, len(A), 20000):
-            d = _parca_uzaklik(A[i:i + 20000], B[i:i + 20000], self.P[k]) - self.r[k] - self.W[k] - PAY
+            d = _parca_uzaklik(A[i:i + 20000], B[i:i + 20000], self.P[k]) - self.r[k] - self.W[k] - self.PAY
             out[i:i + 20000] = (d > 0).all(1)
         return out
 

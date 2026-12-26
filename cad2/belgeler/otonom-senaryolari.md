@@ -116,7 +116,7 @@ Uygulamada **Aç** ile bu klasörü seçin. İki robot da ön yüklemelidir.
   - "Çarpınca çarpanın rengine döner" basitleştirmesi kullanıcı kararıdır; gerçek toggle yalnız itilen yüze göre döner.
 - **AXON'un mekanizma oranları:** Varsayım (`PORTLAR.md`).
 - **Assembly 2 kıskacı:** CAD'de eyleyici yok; pnömatik kıskaç ve tutma noktası (çene arası) kullanıcı kararıdır.
-- **Yükleme bölgeleri:** Köşelerdeki yükleyiciler (Load Zone) modelde yok. Başlangıç yerleri köşelerden uzak seçildi.
+- **Yükleme bölgeleri:** Köşelerdeki yükleyiciler (Load Zone) 15 saniyelik maçta modelde yok (Skills'te isteğe bağlı). Başlangıç yerleri köşelerden uzak seçildi.
 
 ## Skills (60 saniye)
 

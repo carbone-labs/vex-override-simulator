@@ -5,6 +5,7 @@ Adım (dict): tur =
   sur      : hedef noktaya kadar düz git (geri=True: geri geri). hiz yüzde.          sabit MM_k
   carp     : duvardaki toggle'a sür; zaman sınırıyla biter.                          sabit MM_k, SURE_k
   bekle    : ms      kiskac: ac=True/False      kaldir: derece, bekle=True/False      yazi: açıklama satırı
+  ham      : cpp=[satır], py=[satır]
 Öğretmen sürüşü aynı kodu çalıştırır, ama her sabiti o anda robotun gerçek yerine bakarak hesaplar ve kaydeder; kayıtlı
 sabitlerle yazılan kod aynı hareketi yapar. Kalan küçük hatalar sonraki turda düzeltilir.
 """
@@ -99,6 +100,9 @@ def _govde(adimlar, A, dil, sayi):
             ek(f"waitUntil({A['kaldirma']}.isDone());" if cpp else f"while not {A['kaldirma']}.is_done():")
             if not cpp:
                 ek("    wait(10, MSEC)")
+        elif t == "ham":                                          # hazır satırlar (rulo, kafa)
+            for x in a[dil if cpp else "py"]:
+                ek(x)
         elif t == "hazir":
             if A["hazir"]:
                 ek(A["hazir"])

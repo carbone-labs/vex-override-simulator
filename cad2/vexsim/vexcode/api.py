@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 
+from .gps import Alici
 from .hardware import CART_RPM
 
 TICK = 0.01
@@ -23,6 +24,7 @@ msec, seconds, sec = "msec", "seconds", "seconds"
 brake, coast, hold = "brake", "coast", "hold"
 ratio36_1, ratio18_1, ratio6_1 = "ratio36_1", "ratio18_1", "ratio6_1"
 primary, partner = "primary", "partner"
+xaxis, yaxis, zaxis, roll, pitch, yaw = "xaxis", "yaxis", "zaxis", "roll", "pitch", "yaw"
 PORTS = {f"PORT{i}": i for i in range(1, 22)}
 
 
@@ -71,6 +73,7 @@ class Ctx:
         self.enabled = True
         self._yaw_prev = self.robot.pose()[1]
         self.yaw_unwrapped = 0.0           # başlangıçtan bu yana saat yönü tersi (rad)
+        self.gps = Alici(self, match.gps[idx]) if match.gps[idx] else None
         self.q0 = {k: float(match.data.qpos[v["q"]]) for k, v in self.robot.mech.items()}
 
     def now(self):
@@ -86,6 +89,8 @@ class Ctx:
         yaw = self.robot.pose()[1]
         self.yaw_unwrapped += (yaw - self._yaw_prev + math.pi) % (2 * math.pi) - math.pi
         self._yaw_prev = yaw
+        if self.gps:
+            self.gps.guncelle()
         for dv in sorted(self.devices, key=lambda d: isinstance(d, Motor)):     # önce sürüş görevleri, sonra motorlar
             dv.control(dt)
         r = self.robot
@@ -394,6 +399,103 @@ class Inertial:
         return self.port in self.ctx.hw["imu"]
 
 
+# ----------------------------------------------------------------------------- GPS
+class Gps:
+    """gps(port, açı = 0, yön = right) ya da gps(port, ox, oy, birim = mm, açı = 0, yön = right). Smartdrive'a jiroskop olarak da verilebilir."""
+
+    def __init__(self, ctx, port, *args):
+        self.ctx, self.port = ctx, port
+        g = ctx.gps
+        self.g = g if g and g.a["port"] == port else None
+        if self.g is None:
+            ctx.warn(f"PORT{port}: bu portta GPS sensörü yok" + ("" if g else " (projede bu robotun GPS'i kapalı)"))
+        self.yon = -1.0 if left in args else 1.0
+        birim = next((a for a in args if a in (mm, inches, cm)), mm)
+        s = [float(a) for a in args if not isinstance(a, str)]
+        self.ox, self.oy = (_mm(s[0], birim), _mm(s[1], birim)) if len(s) >= 2 else (0.0, 0.0)
+        self.aci = s[2] if len(s) >= 3 else s[0] if len(s) == 1 else 0.0
+        self.h_off = self.r_off = 0.0
+        self._son, self._acik = None, 0.0
+
+    def _cw(self):
+        """Robotun sahadaki yönü, kesintisiz (360'ı geçince sıfırlanmaz)."""
+        if self.g is None:
+            return 0.0
+        a = self.g.cw - self.aci
+        if self._son is None:
+            self._acik = a % 360.0
+        else:
+            self._acik += math.remainder(a - self._son, 360.0)
+        self._son = a
+        return self._acik
+
+    def _konum(self):
+        if self.g is None:
+            return 0.0, 0.0
+        a = math.radians(self.g.cw - self.aci)                      # referans noktası = sensör - (sağa ox, ileri oy)
+        return (self.g.konum[0] - self.ox * math.cos(a) - self.oy * math.sin(a), self.g.konum[1] + self.ox * math.sin(a) - self.oy * math.cos(a))
+
+    def xPosition(self, units=mm):
+        return self._konum()[0] / _mm(1.0, units)
+
+    def yPosition(self, units=mm):
+        return self._konum()[1] / _mm(1.0, units)
+
+    def heading(self, units=degrees):
+        return (self.yon * self._cw() + self.h_off) % 360.0 / _deg(1.0, units)
+
+    def rotation(self, units=degrees):
+        return (self.yon * self._cw() + self.r_off) / _deg(1.0, units)
+
+    def setHeading(self, value, units=degrees):
+        self.h_off = _deg(value, units) - self.yon * self._cw()
+
+    def setRotation(self, value, units=degrees):
+        self.r_off = _deg(value, units) - self.yon * self._cw()
+
+    def quality(self):
+        return self.g.kalite if self.g else 0
+
+    def orientation(self, axis, units=degrees):
+        if axis == "yaw":
+            return math.remainder(self.yon * self._cw(), 360.0) / _deg(1.0, units)
+        return 0.0                                                  # yere paralel takılı sensör
+
+    def gyroRate(self, axis, units=dps):
+        if axis != "zaxis" or self.g is None:
+            return 0.0
+        r = self.ctx.robot
+        w = -self.yon * math.degrees(float(self.ctx.match.data.qvel[r.vadr + 5]))
+        return w / 6.0 if units == rpm else w
+
+    def setOrigin(self, x=None, y=None, units=mm):
+        if x is None or y is None:
+            raise VexError("setOrigin() değersiz kullanılamaz: sensörün robottaki yerini verin, setOrigin(x, y, mm)")
+        self.ox, self.oy = _mm(x, units), _mm(y, units)
+
+    def setLocation(self, x, y, *rest):
+        birim = next((a for a in rest if a in (mm, inches, cm)), mm)
+        tur = turns in rest
+        s = [float(a) for a in rest if not isinstance(a, str)]
+        cw = (_deg(s[0], turns) if tur else s[0]) if s else 0.0
+        a = math.radians(cw)
+        x, y = _mm(x, birim), _mm(y, birim)
+        if self.g and self.g.kalite < 100:
+            self.g.yerlestir((x + self.ox * math.cos(a) + self.oy * math.sin(a), y - self.ox * math.sin(a) + self.oy * math.cos(a)), cw + self.aci)
+            self._son = None
+
+    def calibrate(self):
+        return None
+
+    startCalibration = calibrate
+
+    def isCalibrating(self):
+        return False
+
+    def installed(self):
+        return self.g is not None
+
+
 # ----------------------------------------------------------------------------- sürüş (smartdrive)
 class SmartDrive:
     def __init__(self, ctx, lg, rg, gyro=None, wheel_travel=319.19, track=320, base=40, units=mm, ratio=1.0):
@@ -685,6 +787,7 @@ def namespace(ctx):
         motor=lambda port, *a: Motor(ctx, port, *a),
         motor_group=lambda *m: MotorGroup(ctx, *m),
         inertial=lambda port, *a: Inertial(ctx, port),
+        gps=lambda port, *a: Gps(ctx, port, *a),
         smartdrive=lambda *a: SmartDrive(ctx, *a),
         digital_out=lambda port: DigitalOut(ctx, port),
         pneumatics=lambda port: Pneumatics(ctx, port),

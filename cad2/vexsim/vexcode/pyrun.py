@@ -132,6 +132,9 @@ def ad_alani(ctx, prog):
     def Inertial(port=None, *a):
         return sar(api.Inertial(ctx, port), "Inertial")
 
+    def Gps(port, *a):
+        return sar(api.Gps(ctx, port, *a), "Gps")
+
     def SmartDrive(lg, rg, gyro=None, wheel_travel=319.19, track_width=320, wheel_base=40, units=api.mm, external_gear_ratio=1.0):
         return sar(api.SmartDrive(ctx, _ac(lg), _ac(rg), _ac(gyro), wheel_travel, track_width, wheel_base, units, external_gear_ratio),
                    "SmartDrive")
@@ -173,7 +176,7 @@ def ad_alani(ctx, prog):
 
     a = api
     ns = dict(
-        Brain=Brain, Motor=Motor, MotorGroup=MotorGroup, Inertial=Inertial, SmartDrive=SmartDrive, DriveTrain=DriveTrain, DigitalOut=DigitalOut,
+        Brain=Brain, Motor=Motor, MotorGroup=MotorGroup, Inertial=Inertial, Gps=Gps, SmartDrive=SmartDrive, DriveTrain=DriveTrain, DigitalOut=DigitalOut,
         Pneumatics=Pneumatics, Competition=Competition, Controller=Controller, Thread=Thread, wait=wait, sleep=wait,
         Ports=_Sabitler(**{f"PORT{i}": i for i in range(1, 22)}),
         GearSetting=_Sabitler(RATIO_36_1=a.ratio36_1, RATIO_18_1=a.ratio18_1, RATIO_6_1=a.ratio6_1),
@@ -182,6 +185,7 @@ def ad_alani(ctx, prog):
         DistanceUnits=_Sabitler(MM=a.mm, IN=a.inches, CM=a.cm), TimeUnits=_Sabitler(MSEC=a.msec, SECONDS=a.seconds, SEC=a.seconds),
         BrakeType=_Sabitler(BRAKE=a.brake, COAST=a.coast, HOLD=a.hold), ControllerType=_Sabitler(PRIMARY="primary", PARTNER="partner"),
         FORWARD=a.forward, REVERSE=a.reverse, LEFT=a.left, RIGHT=a.right, PERCENT=a.percent, RPM=a.rpm, DPS=a.dps,
+        AxisType=_Sabitler(XAXIS=a.xaxis, YAXIS=a.yaxis, ZAXIS=a.zaxis), OrientationType=_Sabitler(ROLL=a.roll, PITCH=a.pitch, YAW=a.yaw),
         VOLT="volt", DEGREES=a.degrees, TURNS=a.turns, MM=a.mm, INCHES=a.inches, CM=a.cm, MSEC=a.msec, SECONDS=a.seconds,
         BRAKE=a.brake, COAST=a.coast, HOLD=a.hold, PRIMARY="primary", PARTNER="partner",
     )

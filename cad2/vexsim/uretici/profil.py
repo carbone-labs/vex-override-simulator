@@ -84,6 +84,11 @@ def olc(ad):
         uygun = lambda z0, z1: [(q, *x) for q, x in zip(ince, I) if z0 <= x[2] <= z1 and x[3] < 4.5]
         # kavrama: kıskaç pin boyunun içinde; başlangıç yüksekliğine en yakın olan
         A = uygun(YIGIN_Z - PIN_BOT + .008, YIGIN_Z + PIN_TOP - .006)
+        p.tablo, p.al_pin = [tuple(map(float, (q, *x))) for q, x in zip(ince, I)], None       # Skills üreticisi: [(q, uzan, yan, z, eğim)]
+        D = uygun(.0755 - PIN_BOT + .008, .0755 + PIN_TOP - .006)                             # yerde dik duran tek pin (yükleyici)
+        if D:
+            q4, uz4, yan4, z4, _ = min(D, key=lambda a: abs(a[0] - q0))
+            p.al_pin = dict(q=q4, derece=0.0 if k is None else (q4 - q0) / per, uzan=uz4, yan=yan4, z=z4)
         if A:
             q, uz, yan, z, _ = min(A, key=lambda a: abs(a[0] - q0))
             p.al = dict(q=q, derece=0.0 if k is None else (q - q0) / per, uzan=uz, yan=yan, z=z)
@@ -128,6 +133,13 @@ def olc(ad):
     p.kutu = {h: sinir(h) for h in YUKSEKLIK}
     p.sabit = {h: sinir(h, sabit) for h in YUKSEKLIK}        # kıskaç muafken bile çarpan gövde
     p.tum = sinir(9)
+    Q = (kose[sabit] if sabit.any() else kose)[..., :2].reshape(-1, 2)
+    yon_ = np.arange(48) * math.pi / 24
+    p.kose = [tuple(map(float, Q[i])) for i in sorted({int(np.argmax(Q @ (math.cos(a), math.sin(a)))) for a in yon_})]        # gövdenin uç köşeleri (orta alanda bitiş)
+    Q = kose[..., :2].reshape(-1, 2)
+    p.on_kose = [tuple(map(float, Q[i])) for i in sorted({int(np.argmax(Q @ (math.cos(a), math.sin(a)))) for a in yon_})]    # kıskaç dahil uç köşeler (yükleyici)
+    ust = kose[(kose[:, :, 2].max(1) > .285) & (kose[:, :, 0].min(1) < .06) & (kose[:, :, 0].max(1) > -.06)]
+    p.on_ust = float(ust[..., 1].max()) if len(ust) else None     # kalkık yükleyicinin haznesine çarpacak yükseklikteki en ileri nokta
     # --- toggle'a hangi yüz değer: o yükseklikteki en uç nokta, robotun duvara değen (alçak) ucundan ne kadar geride
     z0, z1 = TG_AXLE[1] - .03, TG_AXLE[1] + .03
     alcak = sinir(.30)
@@ -151,6 +163,7 @@ def olc(ad):
     rk = lambda b: max(math.hypot(x, y - p.kayma) for x in b[:2] for y in b[2:])
     p.R = {h: rk(b) for h, b in p.kutu.items()}
     p.W = {h: max(-b[0], b[1]) for h, b in p.kutu.items()}
+    p.R_gercek = {h: float(np.hypot(kose[kose[:, :, 2].min(1) < h][..., 0], kose[kose[:, :, 2].min(1) < h][..., 1] - p.kayma).max(initial=0)) or p.R[h] for h in p.R}       # kutu yerine gerçek köşelerden (Skills)
     return p
 
 

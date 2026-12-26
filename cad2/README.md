@@ -19,7 +19,7 @@ python -m venv .venv
 | Klasör | İçerik |
 |---|---|
 | `uygulama/` | Pencereler (PySide6) |
-| `vexsim/` | Fizik, oyun kuralları, VEXcode yürütücüsü, robot kaydı, AWP üretici |
+| `vexsim/` | Fizik, oyun kuralları, VEXcode yürütücüsü, robot kaydı, otonom üretici |
 | `otonom/` | Hazır senaryolar ve videoları |
 | `projeler/` | Uygulamada oluşturulan projeler |
 | `belgeler/` | Kullanım ve geliştirme belgeleri |
