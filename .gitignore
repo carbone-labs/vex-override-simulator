@@ -6,6 +6,10 @@ __pycache__/
 pkg/server.json
 # Takım kayıtları yalnız bu bilgisayarda durur
 cad2/takimlar/
+# Gerçek robot ölçümleri de yalnız bu bilgisayarda durur
+cad2/olcumler/
+# VEX Events erişim anahtarı ve indirilen gerçek maçlar
+cad2/gercek/
 # Uygulamadan kaydedilen videolar (tanıtım videosu cad2/belgeler/tanitim/ içinde)
 cad2/otonom/senaryo_*/*.mp4
 cad2/projeler/**/*.mp4

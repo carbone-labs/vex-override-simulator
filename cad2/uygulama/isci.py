@@ -23,6 +23,16 @@ def _proje(klasor, veri):
     return Proje(klasor, veri)
 
 
+def olcum_simdiki(robot):
+    from vexsim import olcum
+    return olcum.simdiki(robot)
+
+
+def olcum_ayarla(robot, olcu):
+    from vexsim import olcum
+    return olcum.ayarla(robot, olcu)
+
+
 def skills_kos(R):
     """60 saniyeyi oynat; programlar bitip sahadaki her şey 2 saniye durunca kalan süreyi beklemeden bitir (sonuç değişmez)."""
     m, sure, durgun = R.match, R.match.seconds, 0.0

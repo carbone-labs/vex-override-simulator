@@ -187,6 +187,14 @@ The program runs `main()` and `pre_auton()` before the match, then `autonomous()
 6. **Kaydet ve sahada dene.** Robot, port ayarları hazır bir kod şablonuyla açılır.
 
 Kütleyi tartıp yaz; tahmin etme. Kayıtlı robot sonradan düzenlenmez, aynı adla yeniden kaydedilir.
+
+## Gerçek robot ölçümü
+
+Gerçek robotun simülasyondakinden yavaşsa **Robotlar** sayfasında robotu seçip **Gerçek ölçüm...** düğmesine bas. Kütleyi ve bildiğin süreleri yaz: 2 metre, 360 derece dönüş, kaldırma, kıskaç. **Simülasyonu ayarla** simülasyondaki robotu bu sürelere getirir (yaklaşık yarım dakika).
+
+- Süreler durur haldeyken başlar ve çizgi geçilince biter; frenleme sayılmaz.
+- Kutuyu kapatırsan robot ölçümsüz haliyle çalışır, ölçümler silinmez.
+- Ayardan sonra eski otonomlar farklı sonuç verebilir; yeniden dene ya da yeniden üret.
 """),
         en=("Adding your own robot", """
 On the **Robots** page press **Add robot from CAD**.
@@ -199,6 +207,14 @@ On the **Robots** page press **Add robot from CAD**.
 6. **Save and try on the field.** The robot opens with a code template that already has the port settings.
 
 Weigh the robot and enter the mass; do not guess. A saved robot cannot be edited later, save it again under the same name.
+
+## Real robot measurements
+
+If your real robot is slower than the simulated one, select it on the **Robots** page and press **Real measurements...**. Enter the mass and the times you know: 2 meters, 360 degree turn, lift, claw. **Tune simulation** makes the simulated robot match those times (about half a minute).
+
+- Times start from rest and end when the line is crossed; braking does not count.
+- Switch the box off and the robot runs as it did without measurements. They are not deleted.
+- After tuning, older autonomous routines can give different results. Try them again or generate new ones.
 """))),
     ("uret", dict(
         tr=("Otonom üretici", """
@@ -285,7 +301,7 @@ If the AWP was not earned, the missing condition is shown next to the score.
         tr=("Simülasyon ne kadar gerçek", """
 Hareket, çarpışma, ağırlık ve motor gücü fizik motoruyla (MuJoCo) hesaplanır. Bazı şeyler ise varsayımdır:
 
-- **Lastik sürtünmesi** bütün robotlarda aynıdır. Gerçek robotla 2 metre ve 360 derece ölçülüp ayarlanmadı.
+- **Sürüş** motor bilgisinden hesaplanır; lastik sürtünmesi bütün robotlarda aynıdır. Robotunu ölçüp **Gerçek ölçüm** ile ayarlayabilirsin. Hazır robotların ölçümü yoktur.
 - **Parça goal'e otururken** kural uygulanır: kıskaç yeterince ortada, yavaş ve dikse oturur.
 - **Hazır robotların** motor sayısı ve kütlesinin bir kısmı tahmindir.
 - **Sensörler** kusursuzdur, gürültü yoktur.
@@ -295,12 +311,53 @@ Burada çalışan otonom gerçek robotta iyi bir başlangıçtır ama mesafeleri
         en=("How real is the simulation", """
 Motion, collisions, weight and motor power are computed by a physics engine (MuJoCo). Some things are assumptions:
 
-- **Tyre friction** is the same for every robot. It has not been tuned against a real robot over 2 metres and 360 degrees.
+- **Driving** is computed from the motor data; tyre friction is the same for every robot. You can measure your robot and tune it with **Real measurements**. The built-in robots have not been measured.
 - **Seating a piece on a goal** follows a rule: it seats if the claw is centred enough, slow and upright.
 - **The built-in robots** use partly estimated motor counts and mass.
 - **Sensors** are perfect, there is no noise.
 
 An autonomous that works here is a good start for the real robot, but you need to re-check the distances on the field. 100 trials shows how well it tolerates small placement errors.
+"""))),
+    ("resmi", dict(
+        tr=("Gerçek maçlar", """
+**Gerçek maçlar** sayfası kayıtlı takımlarınızın ve izlediğiniz etkinliklerin resmî sonuçlarını VEX Events'ten gösterir.
+
+1. VEX Events'e girip **Erişim Jetonları** sayfasından anahtarınızı kopyalayın.
+2. **Gerçek maçlar** sayfasında **Anahtarı gir** deyip yapıştırın, **Dene ve kaydet** deyin.
+3. Takım izlemek için takımı **Takımlar** sayfasında gerçek numarasıyla kaydedin.
+4. Etkinlik izlemek için **Güncel yarışmalar** listesinde ülkeyi seçip yarışmanın yanındaki **İzle** düğmesine basın. Listede bugün süren ve önümüzdeki 30 günde başlayacak yarışmalar vardır. Listede olmayan bir etkinliğin kodunu (VE-V5-26-67534 gibi) soldaki kutuya yazabilirsiniz.
+
+- **Maçlar:** Üstte son maçın skor tabelası, altında akan sonuç şeridi, sıradaki maç kartı ve bütün maçların puan çubukları vardır. Kart sahayı, planlanan saati, gecikmeyi ve iki ittifakın şimdiye kadarki istatistiklerini gösterir, tahmin yapmaz. Bir maça tıklayınca tabelada açılır, tabelaya tıklayınca jeneriği yeniden oynar.
+- **Jenerik:** Yeni sonuç gelince kazananın rengiyle oynar, beraberlikte sarıdır. Kayıtlı takımınızın maçında bütün sayfayı kaplar. Ardından lider ya da Skills birincisi değiştiyse o, sonra sıradaki karşılaşma gösterilir. Tıklayınca ya da Esc ile geçilir. **Jenerikler** düğmesi hepsini gerçek maçlarla oynatır. Sesi **Ayarlar**'dan açılır, başlangıçta kapalıdır.
+- **Finaller:** Son 16'dan kupaya final ağacı. Kazananlar ilerledikçe çizgiler altına döner, sıradaki maçın çerçevesi yanıp söner, kutuya tıklayınca o maçın jeneriği oynar. Final maçlarının jenerikleri hep büyüktür. Final üç maçlık seri olabildiği için şampiyon, iki galibiyette ya da ilk final maçından 20 dakika sonra yeni maç yayımlanmamışsa ilan edilir.
+- **Anlatım:** Tabelanın altında maçın yazılı anlatımı vardır. **Jenerikler** menüsünden ya da **Ayarlar**'dan **Sesli anlatım** açılırsa Windows'un konuşma sesi okur. Servis maç sürerken bilgi vermez, anlatım sonuç gelince başlar.
+- **Tam ekran** (F11): Yalnız bu bölüm ekranı kaplar, sağda sıralama ve Skills özeti açılır, bütün jenerikler tam ekran oynar. Esc ile çıkılır.
+- **Sıralama, Skills ve Takımım** ayrı sekmelerdedir. Takımım, kayıtlı takımınızın sırasını ve maç maç puan farkını gösterir.
+- Etkinlik günü sayfa açıkken bilgiler dakikada bir yenilenir. Öbür günler en çok yarım saatte bir okunur. **Yenile** hemen okur.
+- Son okunan bilgiler bilgisayarınızda kalır, internet yokken de görünür.
+- Anahtar yalnız bu bilgisayarda, şifreli durur. Kimseyle paylaşmayın.
+- Gerçek maç puanı otonom ve sürücü bölümünün toplamıdır. Simülasyon yalnız 15 saniyelik otonomu oynar, puanlar doğrudan karşılaştırılamaz. Otonom Skills ikisinde de 60 saniyedir.
+- VEX Events maçların AWP'sini ve otonom kazananını vermez.
+"""),
+        en=("Real matches", """
+The **Real matches** page shows the official results of your saved teams and the events you follow, from VEX Events.
+
+1. Sign in to VEX Events and copy your key from the **Access Tokens** page.
+2. On the **Real matches** page choose **Enter key**, paste it and choose **Test and save**.
+3. To follow a team, save it on the **Teams** page with its real number.
+4. To follow an event, choose the country in the **Current events** list and press **Follow** next to the event. The list has events running today and starting in the next 30 days. For an event that is not listed, type its code (like VE-V5-26-67534) in the box on the left.
+
+- **Matches:** The scoreboard of the latest match is at the top, with the moving results strip, the next match card and the score bars of every match below it. The card shows the field, the scheduled time, the delay and both alliances' statistics so far. It makes no prediction. Click a match to open it on the scoreboard, click the scoreboard to replay its animation.
+- **Result animation:** Plays in the winner's colour when a new result arrives, yellow for a tie. It fills the whole page for a match of your saved team. A new rankings or Skills leader comes next, then the next matchup. Click or press Esc to skip. The **Animations** button plays them all with real matches. The sound is turned on in **Settings** and is off at first.
+- **Finals:** The bracket from the round of 16 to the trophy. Lines turn gold as winners advance, the frame of the next match blinks, and clicking a box plays that match. Finals animations are always large. A final can be a best of three, so the champions are announced after two wins, or 20 minutes after the first final if no new match is published.
+- **Commentary:** A written commentary of the match is under the scoreboard. Turn on **Spoken commentary** in the **Animations** menu or in **Settings** to have the Windows voice read it. The service sends nothing while a match is running, so commentary starts when the result arrives.
+- **Full screen** (F11): Only this section fills the screen, with a rankings and Skills summary on the right, and every animation plays full screen. Esc leaves it.
+- **Rankings, Skills and My team** have their own tabs. My team shows the rank of your saved team and its margin match by match.
+- On event days the data is refreshed every minute while the page is open. On other days it is read at most every half hour. **Refresh** reads it now.
+- The last data read stays on your computer and is shown without internet too.
+- The key is stored encrypted on this computer only. Do not share it.
+- A real match score is the total of the autonomous and driver periods. The simulation only plays the 15 second autonomous period, so the scores cannot be compared directly. Autonomous Skills is 60 seconds in both.
+- VEX Events does not report match AWPs or the autonomous winner.
 """))),
     ("sorun", dict(
         tr=("Sorun giderme", """

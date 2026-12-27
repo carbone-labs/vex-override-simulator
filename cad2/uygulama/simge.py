@@ -13,6 +13,7 @@ CIZIM = dict(
     ur='<path d="M3 18V4M3 18h16"/><path d="M6 14l4-4 3 2 5-6"/>',
     rob='<path d="M5 9h12v8H5zM11 9V5M8 5h6"/><path d="M3 11v4M19 11v4"/>',
     tak='<circle cx="8" cy="7" r="3"/><path d="M2 18c0-3.5 2.5-5 6-5s6 1.5 6 5M15 4.5a3 3 0 010 5M16.5 13c2.3.6 3.5 2 3.5 5"/>',
+    ger='<path d="M7 3h8v5a4 4 0 01-8 0zM7 5H3.5c0 3 1.5 4.5 3.8 4.5M15 5h3.5c0 3-1.5 4.5-3.8 4.5M11 12v4M7 19h8"/>',
     kil='<path d="M4 3h11a3 3 0 013 3v13H7a3 3 0 01-3-3z"/><path d="M8 8h6M8 12h6"/>',
     ay='<path d="M3 6h9M16 6h3M3 16h3M10 16h9"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="16" r="2"/>')
 

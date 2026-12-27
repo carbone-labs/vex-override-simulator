@@ -13,6 +13,7 @@ import mujoco
 import numpy as np
 
 from vex3d.model import ASSETS, Config3D, _field, _pieces
+from . import olcum as olcumler
 from .robots.base import geom_bits
 
 REGISTRY = {}
@@ -36,7 +37,7 @@ STARTS = [(-1.448, -1.372, 0.0), (-1.0, -0.6, math.pi / 2), (1.448, 1.372, math.
 
 
 class Arena:
-    def __init__(self, robots=("assembly2",), pieces=True, visual=True, dt=0.002, starts=None, extra_bodies=(), spec_hook=None, tum_saha=False, bos_goal=False, yukleyici=None, **robot_kw):
+    def __init__(self, robots=("assembly2",), pieces=True, visual=True, dt=0.002, starts=None, extra_bodies=(), spec_hook=None, tum_saha=False, bos_goal=False, yukleyici=None, olcum=True, **robot_kw):
         self.dt = dt
         cfg = Config3D(visual=visual)
         lay = json.load(open(os.path.join(ASSETS, "layout.json")))
@@ -108,6 +109,8 @@ class Arena:
         self.data = mujoco.MjData(self.model)
         for i, r in enumerate(self.robots):
             r.bind(self.model, self.data, self.prefix[i])
+            if olcum and (ayar := olcumler.ayar(robots[i])):         # gerçek robot ölçümü varsa ve açıksa
+                olcumler.uygula(r, ayar)
         self.starts = starts
         self.reset(starts)
 

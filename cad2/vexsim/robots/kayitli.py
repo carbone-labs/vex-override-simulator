@@ -40,11 +40,14 @@ def oku(kimlik):
 
 
 def surum(kimlik):
-    """Robot değişince değişen değer (önbellekler için); yerleşik robotlarda 0."""
+    """Robot ya da gerçek ölçümü değişince değişen değer (önbellekler için); ölçümsüz yerleşik robotlarda 0."""
+    from ..olcum import damga
     try:
-        return os.stat(os.path.join(ROBOT_KLASORU, kimlik, "robot.json")).st_mtime_ns
+        t = os.stat(os.path.join(ROBOT_KLASORU, kimlik, "robot.json")).st_mtime_ns
     except OSError:
-        return 0
+        t = 0
+    o = damga(kimlik)
+    return (t, o) if o else t
 
 
 # Pnömatik kıskaç: Assembly 2 ile aynı varsayım (assembly2/__init__.py)

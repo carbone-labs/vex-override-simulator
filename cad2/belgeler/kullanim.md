@@ -38,6 +38,7 @@ Soldaki menü sayfalar arasında geçer. Uygulama ana sayfayla açılır; Ayarla
 | Otonom üretici | Maç (AWP) ya da Skills için plan ve kod üretmek ([ayrıntı](awp-uretici.md)) |
 | Robotlar | Hazır ve kayıtlı robotlar, CAD'den yeni robot ([ayrıntı](robot-kaydi.md)) |
 | Takımlar | Takım kayıtları ve maç geçmişi |
+| Gerçek maçlar | Takımların ve etkinliklerin VEX Events'teki resmî sonuçları ([ayrıntı](mac-ve-takimlar.md#gerçek-maçlar)) |
 | Kılavuz | Uygulama içi kullanım kılavuzu, arama, kısayollar |
 | Ayarlar | Dil, tema, açılış, oynatma, saha görüntüsü |
 

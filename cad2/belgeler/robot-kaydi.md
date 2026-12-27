@@ -26,7 +26,25 @@ Kurallar ve varsayımlar:
 - Motorlu kıskaç, açılış yolunun yarısını geçince açık sayılır.
 - Maç CAD'deki duruşla, kıskaç kapalı başlar.
 - Çarpışma büyük parçaların kutularından oluşur. Kütle dağılımı parça hacmiyle orantılıdır; toplam, formdaki değerdir. Lastik/yay desteği yoktur.
-- Lastik sürtünmesi bütün robotlarda aynı varsayımdır; 2 m ve 360° ölçümüyle ayar henüz yok.
+- Lastik sürtünmesi bütün robotlarda aynı varsayımdır; sürüş hızı [gerçek ölçümle](#gerçek-robot-ölçümü) ayarlanabilir.
 - Kayıtlı robot sonradan düzenlenemez; aynı adla yeniden kaydedilir.
 
 Doğrulama: Assembly 2 bu yolla kaydedildi. Kıskaç yüksekliği beş duruşta elle hazırlanan modelle en çok 1 mm fark etti. Yapay 4 bar ve asansör robotları ön yükleme pin'ini ve bir yığını goal'e yaklaşık 2 mm hatayla koydu.
+
+## Gerçek robot ölçümü
+
+**Robotlar** sayfasında robotu seçip **Gerçek ölçüm...** Hazır robotlarda da çalışır. Bilinmeyen alan boş kalabilir.
+
+| Ölçüm | Nasıl ölçülür | Simülasyonda ayarlanan |
+|---|---|---|
+| Kütle | Bataryayla birlikte tartılır | Bütün gövdelerin kütlesi ve ataleti, aynı oranda |
+| 2 metre | Durur halden tam güç, çizgiyi geçince biter | Tekerin ulaşabildiği en yüksek hız |
+| 360° dönüş | Yerinde tam güç, tam turu geçince biter | Dönerken yana sürtünme direnci |
+| Kaldırma | En alttan en üste, yüksüz | Mekanizmanın en yüksek hızı |
+| Kıskaç | Tam açıktan tam kapalıya, boş | Pnömatikte söndürme, motorluda en yüksek hız |
+
+- Ayarlar bu sırayla bulunur (`vexsim/olcum.py`), çünkü kütle hızı, hız da dönüşü etkiler. Kayıt `olcumler/<robot>.json`; Git'e girmez.
+- Simülasyondan daha hızlı bir süre girilirse değer uydurulmaz; alan kırmızı olur ve kartuşu, dişliyi, tekeri kontrol etmeniz istenir. Pnömatik kıskaç iki yönde de ayarlanır.
+- Ölçüm yoksa ya da kapalıysa sonuçlar önceki sürümle birebir aynıdır.
+
+Doğrulama: AXON, Assembly 2 ve yapay bir asansörlü robotta, simülasyondakinden %15-80 farklı örnek süreler girildi; ayarlı süreler 10 ms içinde tuttu. **Gerçek bir robotun ölçümüyle henüz denenmedi.** Videoda kare işaretleyerek süre ölçme yoktur.

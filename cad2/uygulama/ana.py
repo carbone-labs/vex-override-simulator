@@ -374,7 +374,8 @@ class TestPenceresi(QDialog):
 
 
 # =============================================================================== ana pencere
-SAYFALAR = (("ana", "Ana sayfa"), ("kod", "Kod"), ("mac", "Maç"), ("sk", "Skills"), ("ur", "Otonom üretici"), ("rob", "Robotlar"), ("tak", "Takımlar"))
+SAYFALAR = (("ana", "Ana sayfa"), ("kod", "Kod"), ("mac", "Maç"), ("sk", "Skills"), ("ur", "Otonom üretici"), ("rob", "Robotlar"), ("tak", "Takımlar"),
+            ("ger", "Gerçek maçlar"))
 ALT_SAYFALAR = (("kil", "Kılavuz"), ("ay", "Ayarlar"))
 
 
@@ -728,6 +729,10 @@ class Ana(Oynatici, QMainWindow):
         if ad == "tak":
             from uygulama.takim_pencere import TakimPenceresi
             return TakimPenceresi(self, R, ROBOT_AD)
+        if ad == "ger":
+            from uygulama.gercek_pencere import GercekMaclar
+            self._gercek = GercekMaclar(self)
+            return self._gercek
         from uygulama import sayfalar
         return dict(ana=sayfalar.AnaSayfa, rob=sayfalar.Robotlar, kil=sayfalar.Kilavuz, ay=sayfalar.Ayarlar)[ad](self)
 
@@ -1015,6 +1020,23 @@ class Ana(Oynatici, QMainWindow):
         if self.havuz is not None:
             self.havuz.shutdown(wait=False, cancel_futures=True)
             self.havuz = None
+
+    def olcum_ac(self, r):
+        """Gerçek robot ölçümü penceresi. Kaydedilince açık projede bu robot varsa saha yeniden kurulur; kod ve kaydedilmemiş değişiklikler kalır."""
+        from uygulama.olcum_pencere import OlcumDialog
+        if self.calisiyor:
+            self.duraklat_devam()
+        if OlcumDialog(self, r, ROBOT_AD[r]).exec() != QDialog.Accepted:
+            return False
+        if any(x["robot"] == r for x in self.pr.robotlar):
+            self.sb.showMessage(C("Saha ve robotlar kuruluyor..."))
+            QApplication.processEvents()
+            self.mac = self.pr.mac(visual=True)
+            self.saha.mac_ayarla(self.mac)
+            self.gecici_baslangic = self.izlenen = None
+            self.bastan()
+            self.sb.clearMessage()
+        return True
 
     def deneme_projesi(self, r):
         """projeler/<robot>_deneme: robot tek başına, boş otonom şablonuyla. Varsa kodu korunur."""
@@ -1429,7 +1451,7 @@ class Ana(Oynatici, QMainWindow):
             return
         self.zam.stop()
         self.canli_zam.stop()
-        for w in (getattr(self, "_uretici", None), *self.mac_sayfalari()):
+        for w in (getattr(self, "_uretici", None), getattr(self, "_gercek", None), *self.mac_sayfalari()):
             if w is not None:
                 w.kapat()
         if self.kos is not None:

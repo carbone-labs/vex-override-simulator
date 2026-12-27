@@ -28,6 +28,8 @@ class DriveParams:
     mu_omni_side: float = 0.05      # omni makaralarının yanal direnci
     lateral_center: bool = False    # True: yanal tutuş gövde merkezinde (pkg/AXON modeli)
     k_slip: float = 400.0           # N/(m/s), kayma -> kuvvet eğimi
+    hiz_kat: float = 1.0            # gerçek ölçümden (vexsim/olcum.py): tam güçte ulaşılan hız / boştaki hız
+    donus_diren: float = 0.0        # gerçek ölçümden: yerinde dönüşe direnç, N·m/(rad/s)
 
 
 class Robot:
@@ -104,7 +106,7 @@ class Robot:
             if s:
                 self.goal[k] = min(hi, max(lo, self.goal[k] + s * v["speed"] * dt))
             # servo hedefi, hedefe motorun azami hızıyla yaklaşır (sıçrama yok)
-            step = v["speed"] * dt
+            step = v.get("tavan", v["speed"]) * dt          # tavan: gerçek ölçümden gelen en yüksek hız
             self.target[k] += min(step, max(-step, self.goal[k] - self.target[k]))
             d.ctrl[v["act"]] = self.target[k]
         self._drive()
@@ -140,7 +142,7 @@ class Robot:
         fx, fy, rx, ry = r[1], r[4], r[0], r[3]               # ileri (+y) ve sağ (+x) yönlerin yataydaki izi
         fn, rn = math.hypot(fx, fy), math.hypot(rx, ry)
         N = self.foot_normals()
-        w0 = P.free_rpm / 60 * 2 * math.pi
+        w0 = P.free_rpm / 60 * 2 * math.pi * P.hiz_kat
         cx, cy, cz = d.subtree_com[m.body_rootid[b]].tolist()
         pos = d.geom_xpos[self.foot].tolist()
         # temas küresi merkezinin hızı (küre ayrı bir teker gövdesinde olabilir): v + w x (p - com)
@@ -158,6 +160,7 @@ class Robot:
             F_lat_center = 0.0
             ts = P.motors_per_side * P.stall_torque
             for s, cmd in (("L", self.cmd["left"]), ("R", self.cmd["right"])):
+                cmd = max(-1.0, min(1.0, cmd / P.hiz_kat))   # motor denetleyicisi istenen devri tutar; yalnız en yüksek hız düşer
                 ids = self._yan[s]
                 wv = side_v[s] / P.wheel_r
                 tau = 3.0 * ts * (cmd - wv / w0)
@@ -188,6 +191,8 @@ class Robot:
                 F_lat_center = max(-g, min(g, F_lat_center / max(1, len(self.wheels))))
                 gx, gy = F_lat_center * rx, F_lat_center * ry
                 FX, FY, TX, TY = FX + gx, FY + gy, TX + oz * gy, TY - oz * gx       # gövde merkezinin altı, z = 0
+        if P.donus_diren:
+            TZ -= P.donus_diren * float(d.qvel[self.vadr + 5])
         # serbest eklem: kuvvet dünya, moment gövde çerçevesinde
         d.qfrc_applied[self.vadr:self.vadr + 6] = [FX, FY, 0.0, r[0] * TX + r[3] * TY + r[6] * TZ,
                                                    r[1] * TX + r[4] * TY + r[7] * TZ, r[2] * TX + r[5] * TY + r[8] * TZ]

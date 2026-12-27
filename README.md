@@ -17,6 +17,7 @@ VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode 
 - **AWP kodu üretme:** Sağ ve sol robot için plan arar, ayarlar, kodunu yazar.
 - **2'ye 2 maç:** Dört robot aynı sahada canlı; puan, 12 puanlık otonom bonusu, kazanma yüzdesi.
 - **Takımlar:** Numara, okul, robotlar, otonomlar ve maç geçmişi. Kayıtlar yalnız kendi bilgisayarınızda durur.
+- **Gerçek maçlar:** Takımların ve etkinliklerin resmî sonuçları VEX Events'ten, kendi erişim anahtarınızla.
 - **Video:** Saha ve kod yan yana, mp4.
 - **Dil ve tema:** Türkçe ve İngilizce, koyu ve açık.
 
@@ -110,7 +111,8 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 - [x] Yeni arayüz: ana sayfa, zaman akışı, görev etiketleri, kılavuz, İngilizce, açık tema
 - [x] 60 saniyelik Skills otonomu
 - [x] Skills: yükleyiciler, GPS, otomatik kod üretme
-- [ ] Gerçek robot ölçümleriyle ayar
-- [ ] Takımların gerçek maç istatistikleri
+- [x] Gerçek robot ölçümleriyle ayar (kütle ve süreler)
+- [ ] Ölçüm videosunda kare işaretleme
+- [x] Takımların gerçek maç istatistikleri (VEX Events)
 - [ ] Hesap ve paylaşım
 - [ ] FRC desteği

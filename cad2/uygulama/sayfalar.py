@@ -13,6 +13,7 @@ from uygulama import dil, tema
 from uygulama.dil import C, sayi
 from uygulama.kilavuz_metni import KONULAR
 from uygulama.saha import KAMERALAR
+from vexsim import olcum as olcumler
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GORSEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gorsel")
@@ -264,6 +265,7 @@ class Robotlar(QWidget):
         ust = QHBoxLayout()
         self.ad = yazi("", 28, baslik=True)
         ust.addWidget(self.ad, 1)
+        ust.addWidget(dugme(C("Gerçek ölçüm..."), self.olcum))
         ust.addWidget(dugme(C("Sahada dene"), self.dene))
         iv.addLayout(ust)
         self.alt = yazi("", 14, tema.SOLUK, sar=True)
@@ -335,12 +337,16 @@ class Robotlar(QWidget):
             resim = None
             self.alt.setText(C("CAD'den kaydedildi."))
             oz = self._ozellik(r)
+        o = olcumler.oku(r)
+        oz = oz + [(C("Gerçek ölçüm"), C("Yok") if not o else C("Kullanılıyor") if o.get("acik") else C("Kayıtlı ama kapalı"))]
         self.resim.setVisible(resim is not None)
         self.bos.setVisible(resim is None)
         self.bos.setText(C("Görmek için sahada dene."))
         self.resim.update()
         while self.oz.count():
-            self.oz.takeAt(0).widget().deleteLater()
+            w = self.oz.takeAt(0).widget()
+            w.hide()
+            w.deleteLater()
         for k, (a, b) in enumerate(oz):
             self.oz.addWidget(yazi(a, 14, tema.SOLUK), k, 0)
             self.oz.addWidget(yazi(b, 14, sar=True), k, 1)
@@ -359,6 +365,11 @@ class Robotlar(QWidget):
                     (C("Kıskaç"), C(dict(pnomatik="Pnömatik", motorlu="Motorlu").get((kis or {}).get("tur"), "Kıskaç yok"))), (C("Kütle"), f"{sayi(v['kutle'], 1)} kg")]
         except (OSError, ValueError, KeyError, IndexError) as e:
             return [(C("Kayıt okunamadı:"), str(e))]
+
+    def olcum(self):
+        i = self.liste.currentRow()
+        if 0 <= i < len(self.kimlik) and self.ana.olcum_ac(self.kimlik[i]):
+            self._secildi(i)
 
     def dene(self):
         i = self.liste.currentRow()
@@ -551,6 +562,9 @@ class Ayarlar(QWidget):
         self.c_kamera = self._secim("Açılış kamerası", "", [(C(k), k) for k in KAMERALAR], a.ayar_al("kamera", "Genel"), self._kamera)
         self.k_golge = self._kutu("Gölgeler", "Güzel görünür, tümleşik ekran kartını yavaşlatır", a.saha.golge, self._golge)
         self.k_adlar = self._kutu("Robot adları", "Sahada robotun üstünde yazar", a.saha.adlar_acik, self._adlar)
+        self._grup("Gerçek maçlar")
+        self.k_ses = self._kutu("Jenerik sesi", "Yeni maç sonucu gelince kısa bir ses çalar", a.ayar_al("gercek_ses", False, bool), lambda on: a.ayar_yaz("gercek_ses", on))
+        self.k_anlatim = self._kutu("Sesli anlatım", "Sonuçları ve sıradaki maçı Windows'un konuşma sesiyle okur", a.ayar_al("gercek_anlatim", False, bool), lambda on: a.ayar_yaz("gercek_anlatim", on))
         self._grup("Dosyalar ve bilgi")
         self._dugme("Proje klasörü", "Klasörü göster", os.path.join("cad2", "projeler"), self._klasor)
         self._dugme("Sürüm ve kurallar", "Hakkında", C("Override kılavuzu v2.1"), self._hakkinda)
