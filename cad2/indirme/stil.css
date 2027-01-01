@@ -34,6 +34,7 @@ figcaption{color:var(--soluk);font-size:1rem;line-height:1.45;margin-top:.7rem;m
 #puan{background:var(--kirmizi);color:#fff;font:600 1.5rem/1 var(--baslik);text-align:center;padding:.4rem 0;font-variant-numeric:tabular-nums}
 #oynat{min-width:6.2rem}
 img{display:block;width:100%;height:auto;border:2px solid var(--cizgi);background:var(--kagit)}
+.marka img{width:30px;height:30px;border:0;background:none}
 .isler{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.9rem 3.5rem;margin:3rem 0}
 .isler dt{font-weight:600;font-size:1.3rem;line-height:1.3;margin-bottom:.25rem}
 .isler dd{margin:0;max-width:52ch}
