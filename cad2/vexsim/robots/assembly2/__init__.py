@@ -247,7 +247,7 @@ class Assembly2(Robot):
                           eyleyici=(f"PNOMATIK silindir VARSAYIMI (CAD'de yok): iki konumlu, acma {PNEU_OPEN} / kapama {PNEU_CLOSE} N.m sabit moment, "
                                     "valf gecikmesi 0.03 s, uctan uca ~0.15 s") if s == "sag" else "kiskac ile birlikte", guven="orta",
                           kanit="4.25 inc dikey miller tasiyici ve cene deliklerinden geciyor; 36T disliler 38.1 mm araliklarla esli"))
-        return dict(kaynak="C:/Users/Dell/Downloads/Assembly 2.step (Onshape, HOOPS 2026.8, mm)",
+        return dict(kaynak="Assembly 2.step (Onshape, HOOPS 2026.8, mm)",
                     uyari="STEP'te eklem/mate bilgisi yok: tum eklemler geometriden TAHMIN",
                     cerceve="robot: x sag, y ileri (kiskac), z yukari, metre; orijin teker merkezlerinin ortasi, z=0 zemin",
                     eklemler=[{("not" if k == "not_" else k): v for k, v in j.items()} for j in J],

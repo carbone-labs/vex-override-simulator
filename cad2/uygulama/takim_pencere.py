@@ -52,6 +52,8 @@ class TakimPenceresi(QWidget):
         h0.addWidget(sol)
 
         sag = QWidget()
+        sag.setProperty("izgara", "1")
+        sag.setAttribute(Qt.WA_StyledBackground)
         v = QVBoxLayout(sag)
         v.setContentsMargins(32, 24, 32, 16)
         v.setSpacing(10)

@@ -531,7 +531,10 @@ class GercekMaclar(QWidget):
         self.e_kod.setEnabled(R.anahtar_var())
         if not R.anahtar_var() and (self.sec is None or R.son(*self.sec) is None):
             self._bos(C("Gerçek maç sonuçları"), C("Kayıtlı takımlarının ve seçtiğin etkinliklerin resmî maçları, sıralaması ve Skills puanları burada görünür. "
-                                                    "Bunun için VEX Events'ten aldığın erişim anahtarını bir kez girmen gerekir."), anahtar=True)
+                                                    "Bunun için bir kez erişim anahtarı gerekir.\n\n"
+                                                    "1. Anahtarı gir düğmesine bas, açılan pencereden Erişim Jetonları sayfasını aç.\n"
+                                                    "2. VEX hesabınla giriş yap ve anahtar iste. Onay birkaç gün sürebilir.\n"
+                                                    "3. Gelen anahtarı aynı pencereye yapıştır. Anahtar yalnız bu bilgisayarda durur."), anahtar=True)
             return
         if self.sec == YARISMALAR:
             self.yigin.setCurrentIndex(2)

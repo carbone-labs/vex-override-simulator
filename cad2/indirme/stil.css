@@ -1,0 +1,47 @@
+:root{--zemin:#ebecee;--kagit:#f9f9fa;--cizgi:#5b6068;--ince:#d4d6da;--yazi:#23262b;--koyu:#0c0d10;--soluk:#575c65;--vurgu:#1f55b0;--olcu:#b3262e;--vurgu2:#17448f;--kirmizi:#b3262e;--mavi:#1f55b0;--sari:#8a6500;
+--baslik:Bahnschrift,"DIN Alternate","Barlow Semi Condensed","Segoe UI",sans-serif;--metin:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:5rem}
+body{margin:0;color:var(--yazi);font:1.0625rem/1.6 var(--metin);background:var(--zemin) linear-gradient(var(--ince) 1px,transparent 1px) 0 0/100% 32px;background-image:linear-gradient(#dfe1e4 1px,transparent 1px),linear-gradient(90deg,#dfe1e4 1px,transparent 1px);background-size:32px 32px}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--vurgu);outline-offset:3px}
+.ust{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:2rem;padding:.8rem max(1.25rem,calc((100% - 1140px)/2));background:var(--kagit);border-bottom:2px solid var(--cizgi)}
+.marka{display:flex;align-items:center;gap:.6rem;font:600 1.5rem/1 var(--baslik);color:var(--koyu);text-decoration:none}
+.ust nav{display:flex;gap:1.5rem;margin-left:auto}
+.ust nav a{text-decoration:none}
+.ust nav a:hover{text-decoration:underline;text-underline-offset:.3em}
+button{font:inherit;color:var(--yazi);background:var(--kagit);border:1px solid var(--cizgi);padding:.35rem .9rem;cursor:pointer}
+button:hover{background:var(--ince)}
+main{max-width:1180px;margin:auto;padding:0 1.25rem}
+section{padding:4.5rem 0 0}
+h1,h2,dt{font-family:var(--baslik);color:var(--koyu);text-wrap:balance}
+h1{font-size:clamp(2.4rem,5.2vw,4rem);line-height:1.04;font-weight:600;margin:0 0 1.5rem;letter-spacing:-.01em}
+h2{font-size:clamp(1.7rem,3vw,2.4rem);line-height:1.15;font-weight:600;margin:0 0 1.75rem}
+p{margin:0 0 1rem;max-width:62ch}
+.bas{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:3.5rem;align-items:center;padding-top:3rem}
+.indir{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:1.75rem 0 .75rem}
+.indir span{color:var(--soluk);overflow-wrap:anywhere}
+.dugme{display:inline-block;background:var(--vurgu);color:#fff;text-decoration:none;font:600 1.2rem/1 var(--baslik);padding:1rem 1.6rem}
+.dugme:hover{background:var(--vurgu2)}
+.not{color:var(--soluk);font-size:1rem}
+figure{margin:0}
+figcaption{color:var(--soluk);font-size:1rem;line-height:1.45;margin-top:.7rem;max-width:72ch}
+.saha{background:var(--kagit);border:2px solid var(--cizgi);padding:1rem 1.1rem 1.1rem}
+#plan{display:block;width:100%;max-width:max(300px,calc(100vh - 230px));margin:auto;height:auto;font:600 13px var(--baslik)}
+.surgu{display:grid;grid-template-columns:auto 1fr 3.6rem 3.4rem;gap:.8rem;align-items:center;margin-top:.5rem}
+.surgu input{width:100%;accent-color:var(--vurgu)}
+.surgu output{font-variant-numeric:tabular-nums;text-align:right}
+#puan{background:var(--kirmizi);color:#fff;font:600 1.5rem/1 var(--baslik);text-align:center;padding:.4rem 0;font-variant-numeric:tabular-nums}
+#oynat{min-width:6.2rem}
+img{display:block;width:100%;height:auto;border:2px solid var(--cizgi);background:var(--kagit)}
+.isler{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.9rem 3.5rem;margin:3rem 0}
+.isler dt{font-weight:600;font-size:1.3rem;line-height:1.3;margin-bottom:.25rem}
+.isler dd{margin:0;max-width:52ch}
+.ikili{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}
+.sinirlar,.adimlar{margin:0;padding-left:1.4rem;max-width:72ch}
+.sinirlar li,.adimlar li{margin-bottom:.9rem;padding-left:.4rem}
+.sinirlar li::marker,.adimlar li::marker{color:var(--olcu);font-family:var(--baslik);font-weight:600}
+footer{margin-top:5rem;padding:1.5rem max(1.25rem,calc((100% - 1140px)/2)) 2rem;background:var(--kagit);border-top:2px solid var(--cizgi);color:var(--soluk)}
+footer p{margin:0;max-width:80ch;font-size:1rem}
+@media(max-width:860px){.ust{position:static}.bas{grid-template-columns:minmax(0,1fr);gap:2.25rem;padding-top:2rem}.ust{gap:1rem;flex-wrap:wrap}.ust nav{order:3;width:100%;margin:0;gap:1.1rem;flex-wrap:wrap}#dil{margin-left:auto}.isler,.ikili{grid-template-columns:minmax(0,1fr)}section{padding-top:3.5rem}html{scroll-padding-top:1rem}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

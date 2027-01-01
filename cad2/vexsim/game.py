@@ -30,9 +30,11 @@ import mujoco
 import numpy as np
 
 from vex3d.model import CLAW, GOAL_NAMES, HINGE, RGBA, TOGGLES, Config3D, _halves, fmt
+from . import sartlar
 from .arena import Arena
 
 RED, NEUTRAL, BLUE = 1, 0, -1
+KARARSIZ = tuple(int(w) for w in (mujoco.mjtWarning.mjWARN_BADQPOS, mujoco.mjtWarning.mjWARN_BADQVEL, mujoco.mjtWarning.mjWARN_BADQACC))
 WALL_FACE = 1.788            # duvarın iç yüzü (m)
 WEDGE = {"neu_left": "left", "red_left": "left", "neu_bottom": "bottom", "red_bottom": "bottom",
          "neu_top": "top", "blue_top": "top", "neu_right": "right", "blue_right": "right"}
@@ -79,22 +81,24 @@ def tutucu(ad):
     if ad in HOLDERS:
         return HOLDERS[ad]
     from .robots import kayitli
-    return kayitli.tutucu(ad) if ad in kayitli.liste() else None
+    return kayitli.tutucu(ad) if kayitli.var(ad) else None
 
 
 AWP_ESIK = {"6/2": (6, 2), "7/3": (7, 3)}          # SC8: normal etkinlik / Dünya Şampiyonası'na doğrudan eleme
 
 
 class Match:
-    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002, awp="6/2", ittifak=None, skills=False, yukleyici=None, gps=None):
+    def __init__(self, robots, starts, preload=None, visual=True, seconds=15.0, dt=0.002, awp="6/2", ittifak=None, skills=False, yukleyici=None, gps=None, sensor=None):
         """ittifak: robot başına RED/BLUE; verilmezse hepsi kırmızı (tek ittifaklı proje).
         yukleyici: Skills'te kırmızı yükleyicilerin parça listeleri (proje.json "yukleyiciler", vexsim/yukleyici.py).
-        gps: robot başına GPS ayarı ya da None."""
+        gps: robot başına GPS ayarı ya da None. sensor: robot başına sensör listesi (vexsim/vexcode/sensorler.py) ya da None."""
         self.alliance = list(ittifak or [RED] * len(robots))
         self.ikili = BLUE in self.alliance              # karşılaşma: iki ittifak da sahada
         self.skills = skills
         from .vexcode.gps import oku as gps_oku
         self.gps = [gps_oku(g) for g in (gps or [None] * len(robots))]        # robot başına GPS ayarı (vexsim/vexcode/gps.py) ya da None
+        from .vexcode.sensorler import oku as sensor_oku
+        self.sensor = [sensor_oku(s) for s in (sensor or [None] * len(robots))]
         if skills and (len(robots) != 1 or self.ikili):
             raise ValueError("Skills'te sahada tek robot olur (kırmızı)")
         self.cfg = c = Config3D()
@@ -220,9 +224,12 @@ class Match:
         self.cizgide = np.array([bool(self.body_parca[b]) and self.bolge(self.data.xpos[b], .085) == NEUTRAL for b in range(m.nbody)])
 
     # ------------------------------------------------------------------ durum
-    def reset(self, starts=None):
+    def reset(self, starts=None, sart=None):
+        """sart: gerçek şart farkları (vexsim/sartlar.py) ya da None."""
         a, m, d = self.arena, self.model, self.data
         a.reset(starts or a.starts)
+        self.sart = sart
+        sartlar.uygula(self, sart)
         for it in self.items:
             it.update(state="field", holder=None, muaf=set(), ters=False)
             d.eq_active[it["otur"]] = 0
@@ -259,7 +266,7 @@ class Match:
         self.rulo = {i: 0.0 for i in self.rulo}
         self.t, self.ended = 0.0, False
         self.ortada = False             # Skills: robot şu an orta alanda mı
-        self.result = None
+        self.result, self.kararsiz = None, False
         if self.yuk:
             self.yuk.reset()
             mujoco.mj_forward(m, d)
@@ -845,6 +852,9 @@ class Match:
                     self.model.eq_data[p["otur"], 6:10] = [0, 1, 0, 0] if p["ters"] else [1, 0, 0, 0]
                     d.eq_active[p["otur"]] = 1
         self.t = a.t
+        if not self.kararsiz and any(d.warning[w].number for w in KARARSIZ):       # MuJoCo sahayı sıfırladı: bu koşunun sonucu geçersiz
+            self.kararsiz = True
+            self.log("HATA: fizik hesabı dağıldı, bu koşunun sonucu geçersiz")
         self._motorlu_kiskac()
         rt = self.cfg.release_time - 1e-9
         for i, c in self.claw.items():
@@ -915,6 +925,8 @@ class Match:
         if walls:
             why.append("bitişte duvara temas: " + ", ".join(self.robots[i].name for i in walls))
         why += ["CEZA: " + c for c in ceza]
+        if self.kararsiz:
+            why = why + ["HATA: fizik hesabı dağıldı, sonuç geçersiz"]
         return dict(awp=not why, yarim=h, goal=g, puan=self.points(al), ceza=ceza, neden=why, ihlal=al in self.ihlal or bool(sg1))
 
     @staticmethod

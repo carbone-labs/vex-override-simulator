@@ -1,0 +1,35 @@
+{
+  "ad": "Senaryo AWP: Assembly 2 SAĞDA, Örnek robot SOLDA (6 yarım, 2 goal)",
+  "surum": 1,
+  "oyun": "override",
+  "sure_s": 15,
+  "awp": "6/2",
+  "robotlar": [
+    {
+      "robot": "assembly2",
+      "taraf": "sağ",
+      "baslangic": {
+        "x": -0.25,
+        "y": -1.6307,
+        "yon_derece": 90.0
+      },
+      "on_yukleme": true,
+      "kod": "assembly2_main.cpp",
+      "dil": "cpp",
+      "gorev": "pin → kırmızı alt goal, alt toggle, sol toggle"
+    },
+    {
+      "robot": "ornek_robot",
+      "taraf": "sol",
+      "baslangic": {
+        "x": -1.6448,
+        "y": -0.9,
+        "yon_derece": 0.0
+      },
+      "on_yukleme": true,
+      "kod": "ornek_robot_main.cpp",
+      "dil": "cpp",
+      "gorev": "pin → kırmızı sol goal, yığın → kırmızı sol goal, yığın → kırmızı alt goal"
+    }
+  ]
+}

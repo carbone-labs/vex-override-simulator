@@ -26,6 +26,8 @@ python otonom_izle.py B
 
 `otonom/senaryo_A_python/` A'nın VEXcode Python karşılığıdır ve aynı sonucu verir.
 
+AXON'un modeli dağıtılmadığı için AXON'lu senaryolar yalnız modeli olan bilgisayarda açılır. Kurulu sürümün hazır örneği `otonom/senaryo_AWP_assembly2_sag_ornek_robot_sol/` klasöründedir; otonom üreticiyle yazılmıştır.
+
 ## AWP senaryosu: `otonom/senaryo_AWP_assembly2_sag_axon_sol/` (en hızlı AWP)
 
 ```powershell

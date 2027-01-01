@@ -2,7 +2,10 @@
 
 C("{n} deneme", n=5) biçimindeki değişkenler çeviriden sonra yerine konur. Sözlükte olmayan metin Türkçe kalır.
 """
+import re
+
 DIL = "tr"
+BIRIM = "mm"            # uzunlukların gösterildiği birim: mm | in
 
 
 def ayarla(d):
@@ -21,6 +24,18 @@ def sayi(x, hane=1, isaret=False):
     """Ondalık ayırıcısı dile uygun sayı."""
     s = f"{x:{'+' if isaret else ''}.{hane}f}"
     return s if DIL == "en" else s.replace(".", ",")
+
+
+def uzunluk(mm, hane=0):
+    """Milimetre -> seçili birimde yazı."""
+    return sayi(mm / 25.4, 2) + " in" if BIRIM == "in" else sayi(mm, hane) + " mm"
+
+
+def birim(x):
+    """Simülasyonun iletisindeki mm değerlerini inç seçiliyse inçe çevir."""
+    if BIRIM != "in":
+        return x
+    return re.sub(r"([+-]?\d+(?:[.,]\d+)?) mm\b", lambda m: sayi(float(m[1].replace(",", ".")) / 25.4, 2, m[1][0] == "+") + " in", x.replace(" (457 mm)", ""))
 
 
 def hata(x):

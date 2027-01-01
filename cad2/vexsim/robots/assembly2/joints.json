@@ -1,5 +1,5 @@
 {
- "kaynak": "C:/Users/Dell/Downloads/Assembly 2.step (Onshape, HOOPS 2026.8, mm)",
+ "kaynak": "Assembly 2.step (Onshape, HOOPS 2026.8, mm)",
  "uyari": "STEP'te eklem/mate bilgisi yok: tum eklemler geometriden TAHMIN",
  "cerceve": "robot: x sag, y ileri (kiskac), z yukari, metre; orijin teker merkezlerinin ortasi, z=0 zemin",
  "eklemler": [

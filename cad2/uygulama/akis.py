@@ -49,6 +49,8 @@ class Gorev:
             return C("{ad} alınamadı", ad=n)
         if self.tur == "dustu":
             return C("{ad} düştü", ad=n)
+        if self.tur == "gec":
+            return C("Ara nokta")
         return C("Son hareketler") if self.tur == "son" else C("Sürüyor")
 
     def satir_yazisi(self):
@@ -227,6 +229,10 @@ class ZamanAkisi(QWidget):
             p.drawText(QRectF(self._x(s) - 20, 0, 40, self.UST), Qt.AlignCenter, str(s))
         h = min(46.0, (self.height() - self.UST - 4) / max(1, n))
         self._yer = []
+        if not n:                                    # maç kurulmadı: yalnız zaman cetveli
+            p.setPen(QColor(tema.CIZGI))
+            p.drawLine(int(self.SOL), self.UST, W - 20, self.UST)
+            return
         for k, s in enumerate(self.seritler):
             y = self.UST + k * h
             kir = s["ittifak"] == 1
@@ -240,7 +246,7 @@ class ZamanAkisi(QWidget):
                 elif g.durum == "son":
                     renk, on = tema.KUTU, tema.YAZI
                 if sec:
-                    renk, on = tema.ETKIN, tema.ETKIN_YAZI
+                    renk, on = tema.VURGU, tema.VURGU_YAZI
                 self._blok(p, y, h, g.t0, max(g.t1, g.t0 + .05), yazi, renk, on, kenar=tema.HATA if g.durum == "kotu" else None)
                 self._yer.append((QRectF(self._x(g.t0), y, self._x(g.t1) - self._x(g.t0), h), k, g))
             for g in s.get("hayalet") or ():
@@ -253,9 +259,9 @@ class ZamanAkisi(QWidget):
             for a, b, yazi, renk in L:
                 self._blok(p, y, h, a, b, yazi, dict(k=tema.KIRMIZI_KOYU, m=tema.MAVI_KOYU, n=tema.SARI_KOYU)[renk], tema.BASLIK)
         x = self._x(self.t)
-        p.fillRect(QRectF(x - 1, 4, 2, self.height() - 4), QColor(tema.ETKIN))
-        p.fillRect(QRectF(x - 22, 3, 44, 21), QColor(tema.ETKIN))
-        p.setPen(QColor(tema.ETKIN_YAZI))
+        p.fillRect(QRectF(x - 1, 4, 2, self.height() - 4), QColor(tema.VURGU))
+        p.fillRect(QRectF(x - 22, 3, 44, 21), QColor(tema.VURGU))
+        p.setPen(QColor(tema.VURGU_YAZI))
         p.setFont(tema.baslik(14))
         p.drawText(QRectF(x - 22, 3, 44, 21), Qt.AlignCenter, sayi(min(self.t, self.sure), 1))
         p.setPen(QColor(tema.CIZGI))

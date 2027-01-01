@@ -197,6 +197,7 @@ def cevir(cikti, dosyalar):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf8")        # kurulu programda PYTHONIOENCODING okunmaz
     try:
         cevir(sys.argv[1], sys.argv[2:])
     except ValueError as e:

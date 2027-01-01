@@ -1,4 +1,6 @@
-"""Sol menünün çizgi simgeleri. Seçili düğme ters renkte olduğundan simge de duruma göre renk değiştirir."""
+"""Uygulamanın logosu ve sol menünün çizgi simgeleri. Simge düğmenin durumuna göre renk değiştirir (seçili: vurgu)."""
+import os
+
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -18,6 +20,25 @@ CIZIM = dict(
     ay='<path d="M3 6h9M16 6h3M3 16h3M10 16h9"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="16" r="2"/>')
 
 
+def logo_resmi(n):
+    """gorsel/logo.svg, n x n piksel"""
+    pm = QPixmap(n, n)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    QSvgRenderer(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gorsel", "logo.svg")).render(p)
+    p.end()
+    return pm
+
+
+def logo():
+    """Pencere ve görev çubuğu simgesi"""
+    ic = QIcon()
+    for n in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        ic.addPixmap(logo_resmi(n))
+    return ic
+
+
 def _resim(ad, renk, n=66):
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" fill="none" stroke="{renk}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{CIZIM[ad]}</svg>'
     pm = QPixmap(n, n)
@@ -32,6 +53,6 @@ def simge(ad):
     ic = QIcon()
     ic.addPixmap(_resim(ad, tema.SOLUK), QIcon.Normal, QIcon.Off)
     for m in (QIcon.Normal, QIcon.Active, QIcon.Selected):
-        ic.addPixmap(_resim(ad, tema.ETKIN_YAZI), m, QIcon.On)
+        ic.addPixmap(_resim(ad, tema.CIZIM), m, QIcon.On)
     ic.addPixmap(_resim(ad, tema.BASLIK), QIcon.Active, QIcon.Off)
     return ic

@@ -17,7 +17,7 @@ Bu sayfadaki dosya yolları `cad2/` klasörüne göredir.
 - **Mavi:** Kod ve başlangıç yeri kırmızıya göre yazılmış hâliyle kalır; robot sahada 180° döndürülmüş başlar. Mavinin sağı üst duvar, solu sağ duvardır.
 - **Skor:** Puan, otonom bonusu, AWP, toggle ve cezalar iki ittifak için ayrı gösterilir. AWP eşiği ve süre kırmızı projeden gelir; takım maçında 6/2 ve 15 saniyedir.
 - **Otonom bonusu (SC7, GG13):** Çok puan alan ittifaka 12, eşitlikte 6 + 6. İhlal yapan ittifak bonusu kaybeder; ikisi de yaparsa bonus verilmez.
-- **100 deneme:** Dört robota da başlangıç hatası (±1 cm, ±1°) verir; kazanma ve AWP yüzdesini gösterir. Satıra çift tıklayınca o deneme izlenir. Durdurulursa biten denemelerle sonuç verilir.
+- **100 deneme:** Robotların yeri, pil, motor, zemin, yön sensörü ve parça yerleri her seferinde biraz değişir; kazanma ve AWP yüzdesini gösterir. Satıra çift tıklayınca o deneme izlenir. Durdurulursa biten denemelerle sonuç verilir.
 - **Kod diskten okunur:** Kod sayfasında kaydedilmemiş değişiklik varsa önce sorulur. Kod değişince **Seçilen maçı baştan başlat** deyin.
 - **İzleme:** Zaman akışında göreve ya da zamana tıklayınca maç oraya sarılır. **Bir olay geri / ileri** önemli anlar arasında gezer. **Kod** sekmesi seçilen robotun kodunu görev etiketleriyle gösterir.
 - Üretici rakibi hesaba katmaz.

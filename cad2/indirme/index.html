@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Synapse: VEX V5 Override otonom simülatörü</title>
+<meta name="description" content="VEXcode otonomunu bilgisayarda, fizik simülasyonunda dene. Windows için ücretsiz.">
+<link rel="icon" href="gorsel/simge.svg" type="image/svg+xml">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<header class="ust">
+  <a class="marka" href="#bas"><img src="gorsel/simge.svg" alt="" width="30" height="30">Synapse</a>
+  <nav>
+    <a href="#neler" data-m="n_neler">Neler yapıyor</a>
+    <a href="#sinir" data-m="n_sinir">Sınırları</a>
+    <a href="#kur" data-m="n_kur">Kurulum</a>
+    <a href="https://github.com/carbone-labs/vex-override-simulator" data-m="n_kod">Kaynak kod</a>
+  </nav>
+  <button id="dil" type="button" lang="en">English</button>
+</header>
+
+<main>
+<section class="bas" id="bas">
+  <div class="soz">
+    <h1 data-m="h1">Otonomunu robotun yanında olmadan dene</h1>
+    <p data-m="giris">Synapse, VEX V5 Override sahasını ve robotunu bilgisayarında bir fizik simülasyonunda canlandırır. VEXcode C++ ya da Python kodunu yazarsın; robot oynar, puanı ve AWP'yi kurallara göre görürsün.</p>
+    <p class="indir"><a class="dugme" data-indir href="#kur" data-m="indir">Windows için indir</a><span id="surum"></span></p>
+    <p class="not" data-m="ucretsiz">Ücretsiz, hesap istemez. Yalnız VEXcode kodu çalışır; PROS ve LemLib desteklenmez.</p>
+  </div>
+  <figure class="saha">
+    <svg id="plan" viewBox="0 0 640 640" role="img" aria-labelledby="planyazi"></svg>
+    <div class="surgu">
+      <button id="oynat" type="button">Oynat</button>
+      <input id="zaman" type="range" min="0" step="1" value="0" aria-label="Zaman">
+      <output id="saat">0,0 s</output>
+      <strong id="puan">0</strong>
+    </div>
+    <figcaption id="planyazi" data-m="planyazi">Hazır AWP örneğinin simülasyondaki kaydı. Çubuğu sürükle: iki robot 15 saniyede iki toggle çeviriyor, iki goal'ü dolduruyor.</figcaption>
+  </figure>
+</section>
+
+<section id="neler">
+  <h2 data-m="h_neler">Kodun, sahan, sonucun aynı pencerede</h2>
+  <figure class="genis"><img data-g="kod" src="gorsel/kod_tr.webp" width="1500" height="900" alt="Kod sayfası: sahada iki robot, altta zaman akışı, sağda kod"><figcaption data-m="f_kod">Zaman akışındaki her görev, onu yapan kod satırlarıyla aynı numarayı taşır. Göreve tıkla: maç o ana sarılır, satırlar işaretlenir.</figcaption></figure>
+  <dl class="isler">
+    <div><dt data-m="i1">Kendi robotun</dt><dd data-m="i1a">STEP ya da STL dosyanı yükle; tekerleri, kaldırmayı ve kıskacı göster. CAD yoksa cetvel ölçülerini gir. Hız ve kütleyi gerçek ölçümle, istersen çektiğin videodan düzelt.</dd></div>
+    <div><dt data-m="i2">100 deneme</dt><dd data-m="i2a">Otonom yüz kez oynanır; her seferinde başlangıç yeri, pil, motor gücü, zemin ve parça yerleri biraz değişir. Sonuç: AWP'nin kaç kez geldiği ve gelmediğinde nedeni.</dd></div>
+    <div><dt data-m="i3">2'ye 2 maç</dt><dd data-m="i3a">Dört robot aynı sahada, kendi kodlarıyla. Puan, 12 puanlık otonom bonusu ve çarpışmalar.</dd></div>
+    <div><dt data-m="i4">60 saniyelik Skills</dt><dd data-m="i4a">Skills yerleşimi ve puanlaması; kırmızı yükleyiciler ve GPS sensörü isteğe bağlı.</dd></div>
+    <div><dt data-m="i5">Otonom üretici</dt><dd data-m="i5a">Robotuna uygun planları dener ya da sahaya çizdiğin yolu koda çevirir. Başlangıcı ve görev şartlarını sen seçebilirsin; ortağının hazır kodu sabit kalabilir. Çok kaçırıyorsa hızını ve dönüşlerini ince ayarlar.</dd></div>
+    <div><dt data-m="i9">Sensörler</dt><dd data-m="i9a">Mesafe, renk, dönüş ve çizgi sensörünü robotun resminde yerine koy; kodun gerçekten ölçülen değeri okur.</dd></div>
+    <div><dt data-m="i10">Koşu karşılaştırma</dt><dd data-m="i10a">Kodunun eski hallerini yan yana oynat: hangisi daha hızlı, puan nerede kaybedilmiş, hangi satır değişmiş.</dd></div>
+    <div><dt data-m="i6">Yerleşim föyü</dt><dd data-m="i6a">Robotun duvara ve köşeye uzaklığını gösteren A4 sayfa. Yazdır, sahaya götür.</dd></div>
+    <div><dt data-m="i7">Tek dosyayla paylaşım</dt><dd data-m="i7a">Robotu, kodu ve başlangıç yerini tek dosyaya koy; ittifak ortağın kendi Synapse'inde açsın.</dd></div>
+    <div><dt data-m="i8">Gerçek maçlar</dt><dd data-m="i8a">Etkinlik ve takım sonuçları, kendi VEX Events erişim anahtarınla.</dd></div>
+  </dl>
+  <div class="ikili">
+    <figure><img data-g="mac" src="gorsel/mac_tr.webp" width="1500" height="900" loading="lazy" alt="Maç sayfası"><figcaption data-m="f_mac">2'ye 2 maç</figcaption></figure>
+    <figure><img data-g="ur" src="gorsel/ur_tr.webp" width="1500" height="900" loading="lazy" alt="Otonom üretici sayfası"><figcaption data-m="f_ur">Otonom üretici: yolu çiz, kodu program yazsın</figcaption></figure>
+  </div>
+</section>
+
+<section id="sinir">
+  <h2 data-m="h_sinir">Simülasyon neyi bilemez</h2>
+  <ul class="sinirlar">
+    <li data-m="s1">Zemin ve teker yıpranması, zayıf batarya, gevşek zincir: sahada yine denemen gerekir. Synapse deneme sayısını azaltır, gerçek denemenin yerini tutmaz.</li>
+    <li data-m="s2">Hazır robotların motor ve sürtünme değerleri hesaplanmıştır. Kendi robotunu ölçmeden süreler birkaç onda saniye kayabilir.</li>
+    <li data-m="s3">VEXcode'un her özelliği yok. Desteklenmeyen bir satırda program durur ve satır numarasını söyler. PROS projeleri doğrudan açılmaz.</li>
+    <li data-m="s4">Sürücü dönemi simüle edilmez; yalnız 15 saniyelik otonom ve 60 saniyelik Skills otonomu.</li>
+  </ul>
+</section>
+
+<section id="kur">
+  <h2 data-m="h_kur">Kurulum</h2>
+  <ol class="adimlar">
+    <li data-m="k1">Kurulum dosyasını indir ve çift tıkla.</li>
+    <li data-m="k2">Windows "bilinmeyen yayımcı" uyarısı gösterebilir, çünkü dosya ücretli bir sertifikayla imzalı değil. "Ek bilgi", sonra "Yine de çalıştır" de. Dosyanın değişmediğini aşağıdaki SHA-256 değeriyle denetleyebilirsin.</li>
+    <li data-m="k3">Synapse'i aç ve "Örnek otonomu izle"ye bas.</li>
+  </ol>
+  <p class="indir"><a class="dugme" data-indir href="#kur" data-m="indir">Windows için indir</a><span id="ozet"></span></p>
+  <p class="not" data-m="gerek">Windows 10 ya da 11 (64 bit), 8 GB bellek, 700 MB boş yer. Kaldırınca projelerin Belgeler\Synapse klasöründe kalır.</p>
+</section>
+</main>
+
+<footer>
+  <p data-m="alt">Synapse bağımsız bir projedir. VEX Robotics, REC Foundation ya da Innovation First ile bağlantısı yoktur; VEX ve VEX V5 sahiplerinin markalarıdır.</p>
+</footer>
+<script src="veri.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

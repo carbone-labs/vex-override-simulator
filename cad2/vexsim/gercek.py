@@ -16,8 +16,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KLASOR = os.path.join(KOK, "gercek")
+from .yer import VERI
+
+KLASOR = os.path.join(VERI, "gercek")
 ADRES = "https://events.vex.com/api/v2"
 PROGRAM = 1                                       # V5RC
 GERI_GUN, ILERI_GUN = 7, 30                       # yarışma listesi: son bir hafta içinde başlayanlardan gelecek 30 güne kadar

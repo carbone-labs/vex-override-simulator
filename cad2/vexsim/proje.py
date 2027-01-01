@@ -14,7 +14,7 @@ import os
 import mujoco
 import numpy as np
 
-ROBOTLAR = ("assembly2", "axon")
+from .yer import ROBOTLAR          # noqa: E402
 
 
 def sapma(s, jitter, rng, eksen=None):
@@ -28,6 +28,24 @@ def sapma(s, jitter, rng, eksen=None):
     elif eksen == 1:
         ex = ea = 0.0
     return x + ex, y + ey, a + ea
+
+
+def _guvenli_yaz(yol, metin):
+    """Önce yanına yazılır, sonra yerine geçer: yarıda kesilirse eski dosya bozulmaz."""
+    with open(yol + ".tmp", "w", encoding="utf8", newline="\n") as f:
+        f.write(metin)
+    try:
+        os.replace(yol + ".tmp", yol)
+    except OSError:
+        os.remove(yol + ".tmp")
+        raise
+
+
+class OnayYok(ValueError):
+    """Başkasından gelen projenin kodu henüz onaylanmadı."""
+
+    def __init__(self):
+        super().__init__("Bu proje başkasından geldi. Önce Kod sayfasında açıp kodunun çalışmasına izin verin.")
 
 
 class Proje:
@@ -47,11 +65,13 @@ class Proje:
             if kaynaklar is None:
                 kaynaklar = {i: self.kaynak(i) for i in range(len(self.robotlar))}
             self.klasor = klasor
-        with open(os.path.join(self.klasor, "proje.json"), "w", encoding="utf8") as f:
-            json.dump(self.veri, f, ensure_ascii=False, indent=2)
         for i, metin in (kaynaklar or {}).items():
-            with open(self.yol(i), "w", encoding="utf8", newline="\n") as f:
-                f.write(metin)
+            _guvenli_yaz(self.yol(i), metin)
+        _guvenli_yaz(os.path.join(self.klasor, "proje.json"), json.dumps(self.veri, ensure_ascii=False, indent=2))
+
+    @property
+    def onaysiz(self):
+        return bool(self.veri.get("disaridan"))
 
     @property
     def ad(self):
@@ -107,7 +127,7 @@ class Proje:
         m = Match([r["robot"] for r in self.robotlar], self.baslangiclar(),
                   preload=[bool(r.get("on_yukleme")) for r in self.robotlar], visual=visual, seconds=self.sure, awp=self.awp, skills=self.skills,
                   yukleyici=self.veri.get("yukleyiciler") if self.skills else None,
-                  gps=[r.get("gps") for r in self.robotlar])
+                  gps=[r.get("gps") for r in self.robotlar], sensor=[r.get("sensorler") for r in self.robotlar])
         if jitter:
             m.reset(self.baslangiclar(jitter, rng, [m.duvar_ekseni(i) for i in range(len(self.robotlar))]))
         return m
@@ -115,6 +135,8 @@ class Proje:
     def kosucu(self, mac, kaynaklar=None):
         """Runner kur. kaynaklar verilmezse dosyalar okunur. Sözdizimi hatası CppError olarak yükselir."""
         from .vexcode import Runner
+        if self.onaysiz:
+            raise OnayYok()
         kaynaklar = kaynaklar or {}
         return Runner(mac, [(i, self.yol(i), kaynaklar.get(i)) for i in range(len(self.robotlar))])
 
@@ -136,8 +158,10 @@ class Karsilasma:
     @staticmethod
     def uye(pr, i, ittifak, takim=""):
         r = pr.robotlar[i]
+        if pr.onaysiz:
+            raise OnayYok()
         return dict(ittifak=ittifak, takim=takim, robot=r["robot"], taraf=r["taraf"], baslangic=pr.baslangic(i),
-                    on_yukleme=bool(r.get("on_yukleme")), gps=r.get("gps"), yol=pr.yol(i), kaynak=pr.kaynak(i))
+                    on_yukleme=bool(r.get("on_yukleme")), gps=r.get("gps"), sensorler=r.get("sensorler"), yol=pr.yol(i), kaynak=pr.kaynak(i))
 
     @classmethod
     def projelerden(cls, kirmizi, mavi):
@@ -163,7 +187,8 @@ class Karsilasma:
     def mac(self, visual=True):
         from .game import Match
         return Match([u["robot"] for u in self.kadro], self.baslangiclar(), preload=[u["on_yukleme"] for u in self.kadro],
-                     visual=visual, seconds=self.sure, awp=self.awp, ittifak=self.ittifaklar, gps=[u.get("gps") for u in self.kadro])
+                     visual=visual, seconds=self.sure, awp=self.awp, ittifak=self.ittifaklar, gps=[u.get("gps") for u in self.kadro],
+                     sensor=[u.get("sensorler") for u in self.kadro])
 
     def kosucu(self, mac):
         from .vexcode import Runner

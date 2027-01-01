@@ -15,10 +15,10 @@ KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if KOK not in sys.path:
     sys.path.insert(0, KOK)
 
-from PySide6.QtCore import QSettings, QSize, Qt, QTimer                             # noqa: E402
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer, Signal                             # noqa: E402
 from PySide6.QtGui import QAction, QColor, QKeySequence, QPainter                             # noqa: E402
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,  # noqa: E402
-                               QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QMainWindow,
+                               QFileDialog, QFormLayout, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow,
                                QMenu, QMessageBox, QProgressBar, QPushButton, QSizePolicy, QSlider, QSplitter, QStackedWidget, QStatusBar,
                                QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
@@ -26,22 +26,31 @@ from uygulama import dil, isci, tema                                            
 from uygulama.adlar import okunur                                                    # noqa: E402
 from uygulama.akis import ZamanAkisi                                                 # noqa: E402
 from uygulama.dil import C, hata, sayi                                               # noqa: E402
+from uygulama.olcu import OlcuKutusu                                                 # noqa: E402
 from uygulama.editor import CodeEditor                                               # noqa: E402
 from uygulama.oynatici import Oynatici                                               # noqa: E402
 from uygulama.saha import KAMERALAR, SahaView                                        # noqa: E402
-from uygulama.simge import simge                                                     # noqa: E402
+from uygulama.serit import Serit, beklenmeyen, gunluge_yaz, kurtarma_oku, kurtarma_sil, kurtarma_yaz   # noqa: E402
+from uygulama.simge import logo, logo_resmi, simge                                                     # noqa: E402
 from uygulama.skills_ayar import GpsDialog                                             # noqa: E402
 from uygulama.skor import GoalListesi, OlayListesi, Tabela                           # noqa: E402
-from vexsim.proje import ROBOTLAR, Proje, yerlesim_kontrol                           # noqa: E402
+from vexsim.proje import ROBOTLAR, OnayYok, Proje, yerlesim_kontrol                           # noqa: E402
+from vexsim import olcum as olcumler, paket                                           # noqa: E402
+from vexsim.yer import ORNEKLER, PROJELER, isci_bagla, ornek_awp, ornek_mi, ornekler                                   # noqa: E402
 from vexsim.game import AWP_ESIK, tutucu                                             # noqa: E402
 from vexsim.arena import robot_class                                                  # noqa: E402
 from vexsim.robots import kayitli                                                    # noqa: E402
+from vexsim.uretici.yonet import bos_bellek_mb                                        # noqa: E402
+from vexsim.vexcode import aktar                                                     # noqa: E402
+from vexsim import gecmis                                                                # noqa: E402
 from vexsim.vexcode.gps import oku as gps_oku                                            # noqa: E402
+from vexsim.vexcode.hardware import donanim                                               # noqa: E402
+from vexsim.vexcode.sensorler import oku as sensor_oku                                   # noqa: E402
 from vexsim.vexcode.interp import CppError, derle                                           # noqa: E402
 
-ORNEKLER = os.path.join(KOK, "otonom")
-PROJELER = os.path.join(KOK, "projeler")
-ROBOT_AD = {"assembly2": "Assembly 2", "axon": "AXON", **kayitli.liste()}
+UYGULAMA = "Synapse"
+DAR = 1420                                      # bundan dar pencerede sol menü simgeye iner
+ROBOT_AD = {"assembly2": "Assembly 2", "axon": "AXON", "ornek_robot": "Örnek robot", **kayitli.liste()}
 
 
 def robot_listesi():
@@ -52,6 +61,15 @@ def robot_listesi():
 
 
 # =============================================================================== robot paneli
+class Bolme(QSplitter):
+    """Genişliği değişince haber veren bölme."""
+    boyut = Signal()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.boyut.emit()
+
+
 class RobotPanel(QFrame):
     """Bir robotun başlığı + başlangıç konumu + o an yaptığı görev + kod düzenleyicisi + robot ekranı çıktısı."""
 
@@ -71,11 +89,21 @@ class RobotPanel(QFrame):
         self.alt.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)         # uzun yazı paneli genişletmesin
         h.addWidget(self.baslik)
         h.addWidget(self.alt, 1)
+        self.b_al = QPushButton(C("Koddan al..."))
+        self.b_al.setToolTip(C("VEXcode projesindeki kodu bu robota getir (.cpp, .py, .v5cpp, .v5python)"))
+        self.b_al.clicked.connect(lambda: self.ana.kod_al(self.i))
+        self.b_buyut = QPushButton(C("Büyüt"))
+        self.b_buyut.setToolTip(C("Yalnız bu robotun kodunu göster"))
+        self.b_buyut.clicked.connect(lambda: self.ana.panel_buyut(self.i))
+        self.b_buyut.setVisible(len(ana.pr.robotlar) > 1)
+        for b in (self.b_al, self.b_buyut):
+            b.setProperty("kucuk", "1")
+            h.addWidget(b)
         v.addLayout(h)
         h = QHBoxLayout()
         h.setContentsMargins(14, 0, 14, 0)
         h.setSpacing(5)
-        self.sx, self.sy, self.sa = (QDoubleSpinBox() for _ in range(3))
+        self.sx, self.sy, self.sa = OlcuKutusu(1000), OlcuKutusu(1000), QDoubleSpinBox()
         for sb, lo, hi, st, suf, dec in ((self.sx, -1.8, 1.8, .005, " m", 3), (self.sy, -1.8, 1.8, .005, " m", 3),
                                          (self.sa, -180, 180, 1, "°", 1)):
             sb.setRange(lo, hi)
@@ -83,7 +111,7 @@ class RobotPanel(QFrame):
             sb.setSuffix(suf)
             sb.setDecimals(dec)
             sb.setKeyboardTracking(False)
-            sb.setMinimumWidth(78)
+            sb.setMinimumWidth(66)
             sb.valueChanged.connect(self._konum_degisti)
         for t, sb in ((C("Başlangıç x"), self.sx), ("y", self.sy), (C("yön"), self.sa)):
             x = QLabel(t)
@@ -94,11 +122,21 @@ class RobotPanel(QFrame):
         self.b_gps.setToolTip(C("Robotun GPS sensörü"))
         self.b_gps.clicked.connect(lambda: self.ana.gps_ayarla(self.i))
         h.addWidget(self.b_gps)
+        self.b_sensor = QPushButton(C("Sensörler"))
+        self.b_sensor.setToolTip(C("Robottaki mesafe, renk, dönüş, çizgi sensörleri ve düğmeler"))
+        self.b_sensor.clicked.connect(lambda: self.ana.sensor_ayarla(self.i))
+        h.addWidget(self.b_sensor)
         v.addLayout(h)
         self.durum = QLabel()                   # görev ve robotun durumu
         self.durum.setContentsMargins(14, 0, 14, 0)
         self.durum.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)        # her karede değişen yazı yerleşimi oynatmasın
         v.addWidget(self.durum)
+        self.uyari = QLabel()                   # robotta olmayan port ya da sensör gibi, puanı sessizce bozan sorunlar
+        self.uyari.setWordWrap(True)
+        self.uyari.setContentsMargins(14, 3, 14, 3)
+        self.uyari.setStyleSheet(f"color:{tema.UYARI}")
+        self.uyari.hide()
+        v.addWidget(self.uyari)
         self.ed = CodeEditor(punto=ana.ayar_al("punto", 13, int))
         self.ed.textChanged.connect(lambda: self._sessiz or self.ana.kod_degisti(self.i))
         self.ed.gorev_tiklandi.connect(lambda no: self.ana.gorev_sec(self.i, no))
@@ -112,6 +150,13 @@ class RobotPanel(QFrame):
         self.ekran.setToolTip(C("Brain.Screen.print çıktısı (robot ekranı)"))
         v.addWidget(self.ekran)
 
+    def uyari_goster(self, L):
+        t = "\n".join(L[:2]) + (f"  (+{len(L) - 2})" if len(L) > 2 else "")
+        if t != self.uyari.text():
+            self.uyari.setText(t)
+            self.uyari.setToolTip("\n".join(L))
+            self.uyari.setVisible(bool(L))
+
     def yukle(self, pr):
         r = pr.robotlar[self.i]
         self.baslik.setText(ROBOT_AD.get(r["robot"], r["robot"]))
@@ -123,6 +168,9 @@ class RobotPanel(QFrame):
         self.ed.document().setModified(False)
         self.konum_goster(*pr.baslangic(self.i))
         self._sessiz = False
+        m = re.search(r"^[^\n/#]*\bauton\w*\s*\(", self.ed.toPlainText(), re.M)      # port tanımları değil, otonom görünsün
+        if m:
+            QTimer.singleShot(0, self, lambda n=self.ed.toPlainText()[:m.start()].count("\n"): self.ed.verticalScrollBar().setValue(n))
 
     def konum_goster(self, x, y, yaw):
         self._sessiz, eski = True, self._sessiz
@@ -156,7 +204,7 @@ class YeniProjeDialog(QDialog):
         self.awp.addItem(C("7 yarım, 3 goal (Dünya Şampiyonası'na doğrudan eleme)"), "7/3")
         f.addRow(C("AWP eşiği"), self.awp)
         self.satirlar, self.robotlar = [], robot_listesi()
-        for i, (varsay, taraf) in enumerate((("assembly2", "sağ"), ("axon", "sol"))):
+        for i, (varsay, taraf) in enumerate((("assembly2", "sağ"), (ROBOTLAR[1], "sol"))):
             rb, tb, pb = QComboBox(), QComboBox(), QCheckBox(C("ön yükleme pin'i"))
             rb.addItems([ROBOT_AD[r] for r in self.robotlar] + ([C("(robot yok)")] if i else []))
             rb.setCurrentIndex(ROBOTLAR.index(varsay))
@@ -168,14 +216,15 @@ class YeniProjeDialog(QDialog):
             h = QHBoxLayout()
             for w in (rb, tb, pb):
                 h.addWidget(w)
-            f.addRow(f"Robot r{i}", h)
+            f.addRow(C("İttifak ortağı") if i else C("Benim robotum"), h)
             self.satirlar.append((rb, tb, pb))
         self.mod.currentIndexChanged.connect(self._mod_degisti)
         if skills:
             self.mod.setCurrentIndex(self.mod.findData("skills"))
-        f.addRow(QLabel(C("Taraf: sağ = alt duvar, sol = sol duvar (kırmızı ittifak). Kılavuz (SG1): her çeyrekte bir robot.\n"
-                        "Kod şablonu robotun port yapılandırmasıyla gelir (otonom/PORTLAR.md).\n"
-                        "Başlangıç konumları kurala uygun varsayılan yere konur; sahada sürükleyerek ayarlayın.")))
+        f.addRow(QLabel(C("Sağ = alt duvar, sol = sol duvar (kırmızı ittifak). Her çeyrekte bir robot durur.\n"
+                        "Kod, robotun port tanımları hazır yazılmış olarak açılır.\n"
+                        "Robotlar kurala uygun bir yere konur; sahada sürükleyerek değiştirebilirsin.\n"
+                        "Proje şuraya kaydedilir: {yol}", yol=PROJELER.replace(os.path.expanduser("~"), "~"))))
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
@@ -199,7 +248,7 @@ class YeniProjeDialog(QDialog):
         r = self.robotlar[rb.currentIndex()] if rb.currentIndex() < len(self.robotlar) else None
         axon = r is not None and tutucu(r) is not None        # kıskacı olan her robot
         pb.setEnabled(axon)
-        pb.setChecked(r == "axon")
+        pb.setChecked(r in ("axon", "ornek_robot"))
         pb.setToolTip("" if axon else C("Bu robotun kıskacı yok"))
 
     def veri(self):
@@ -223,7 +272,7 @@ class YeniProjeDialog(QDialog):
 
 def sablon(robot, taraf):
     """Robotun örnek dosyasındaki port yapılandırması + boş otonom."""
-    if robot in ROBOTLAR:
+    if robot in ("assembly2", "axon"):
         ornek = os.path.join(ORNEKLER, "senaryo_A_assembly2_sag_axon_sol", f"{robot}_main.cpp")
         src = open(ornek, encoding="utf8").read()
         i = src.index("// ============================ robot-config")
@@ -280,7 +329,7 @@ int main() {{
 
 def sablon_py(robot, taraf):
     """Robotun Python örneğindeki port yapılandırması + boş otonom."""
-    if robot in ROBOTLAR:
+    if robot in ("assembly2", "axon"):
         ornek = os.path.join(ORNEKLER, "senaryo_A_python", f"{robot}_main.py")
         src = open(ornek, encoding="utf8").read()
         i = src.index("# ============================ robot-config")
@@ -341,14 +390,16 @@ class TestPenceresi(QDialog):
         bas.setFont(tema.baslik(30))
         bas.setStyleSheet(f"color:{renk}")
         v.addWidget(bas)
-        v.addWidget(QLabel(C("{n} deneme, başlangıç hatası ±{cm} cm, ±{a}°", n=oz["n"], cm=f"{isci.JITTER[0] * 100:.0f}", a=f"{math.degrees(isci.JITTER[1]):.0f}") + "\n"
+        v.addWidget(QLabel(C("{n} deneme, gerçek şart farklarıyla", n=oz["n"]) + "\n"
+                           + C("Her denemede değişenler: robotun yeri (±1 cm, ±1°; duvara yaslıysa yalnız duvar boyunca), pil, motor gücü, zemin sürtünmesi, yön sensörünün hatası ve yerdeki parçaların yeri.") + "\n"
+                           + C("Farkların büyüklüğü tahmindir; sahadaki oran farklı çıkabilir.") + "\n"
                            + C("Puan: ortalama {o}, en az {a}, en çok {b}", o=sayi(oz["puan_ort"], 1), a=oz["puan_min"], b=oz["puan_max"]) + "\n"
                            + (C("Hatasız çalışma: {p} puan", p=nom["puan"] if nom else "-") if sk else C("Hatasız çalışma: {awp}, {p} puan", awp=C("AWP") if nom and nom["awp"] else C("AWP yok"), p=nom["puan"] if nom else "-"))))
         if oz["nedenler"]:
             v.addWidget(QLabel(C("Başarısızlık nedenleri (bir denemede birden çok olabilir):")))
             for n, k in oz["nedenler"]:
                 v.addWidget(QLabel("    " + C("{neden}: {k} deneme", neden=okunur(n, ana.robot_adi, ROBOT_AD), k=k)))
-        v.addWidget(QLabel(C("Bir satıra çift tıklayın: o denemeyi aynı başlangıç hatasıyla sahada izleyin.")))
+        v.addWidget(QLabel(C("Bir satıra çift tıklayın: o denemeyi aynı şartlarla sahada izleyin.")))
         tb = QTableWidget(len(self.sonuclar), 5)
         tb.setHorizontalHeaderLabels([C(x) for x in ("Deneme", "Orta alan" if sk else "AWP", "Puan", "Yarım / goal", "Neden")])
         tb.verticalHeader().hide()
@@ -393,7 +444,9 @@ class Ana(Oynatici, QMainWindow):
         """devir: (proje, maç) dil ya da görünüm değişince eski pencereden alınır, saha yeniden kurulmaz."""
         super().__init__()
         self.ayar = QSettings("VEXSim", "OtonomSimulator")
-        self.setWindowTitle(C("VEX Otonom Simülatörü"))
+        self.setWindowTitle(UYGULAMA)
+        self.setAcceptDrops(True)
+        self.setMinimumSize(1180, 640)                          # yerleşimin istediği değil: dar pencerede menü küçülür
         self.pr = self.mac = self.kos = None
         self.kimlikler = ROBOT_AD
         self._devredildi = False
@@ -418,12 +471,21 @@ class Ana(Oynatici, QMainWindow):
         self.zam = QTimer(self, interval=15, timeout=self._dongu)
         self.zam.start()
         self.canli_zam = QTimer(self, singleShot=True, interval=700, timeout=self._canli_oynat)    # yazma durunca derle + oynat
-        klasor = klasor or self.ayar.value("son_proje") or os.path.join(ORNEKLER, "senaryo_A_assembly2_sag_axon_sol")
+        self.disk = {}                      # dosya -> son bildiğimiz içerik (başka düzenleyicide değişti mi?)
+        self.disk_zam = QTimer(self, interval=1500, timeout=self._disk_bak)
+        self.kurtarma_zam = QTimer(self, interval=20000, timeout=self._kurtarma_yaz)
+        self.disk_zam.start()
+        self.kurtarma_zam.start()
+        self.kurtar_bekliyor = False
+        kurtar = None if devir is not None else kurtarma_oku()
+        klasor = klasor or self.ayar.value("son_proje") or ornek_awp()
         if not os.path.exists(os.path.join(klasor, "proje.json")):
-            klasor = os.path.join(ORNEKLER, "senaryo_A_assembly2_sag_axon_sol")
-        ornek = os.path.join(ORNEKLER, "senaryo_A_assembly2_sag_axon_sol")
+            klasor = ornek_awp()
+        ornek = ornek_awp()
         if not self.proje_ac(klasor) and not self.proje_ac(ornek):      # son proje açılmıyorsa uygulama örnekle açılsın
             sys.exit(1)
+        if kurtar:
+            self._kurtar_sor(kurtar)
         self.sayfa(sayfa or ("ana" if self.ayar_al("acilis", "ana") == "ana" else "kod"))
 
     def ayar_al(self, ad, varsay, tur=str):
@@ -454,6 +516,8 @@ class Ana(Oynatici, QMainWindow):
         act("kaydet", "Kaydet", "Ctrl+S", self.kaydet)
         act("farkli", "Farklı kaydet", "Ctrl+Shift+S", self.farkli_kaydet)
         act("robot", "Robot ekle (CAD'den)...", "Ctrl+Shift+N", self.robot_ekle)
+        act("karsi", "Karşılaştır", "Ctrl+H", self.karsilastir, "Kodun eski halleriyle karşılaştır ya da eski hale dön")
+        act("basit", "CAD'siz robot kur...", "", self.basit_robot)
         act("uret", "AWP kodu üret...", "Ctrl+G", self.awp_uret)
         act("mac", "2'ye 2 maç...", "Ctrl+M", self.mac_ac)
         act("skills", "Skills...", "Ctrl+K", lambda: self.sayfa("sk"))
@@ -467,6 +531,9 @@ class Ana(Oynatici, QMainWindow):
         self.a_yer.setCheckable(True)
         self.a_test = act("test", "100 deneme", "", lambda: self.test_baslat(100), "Başlangıç hatasıyla 100 kez çalıştır, AWP yüzdesini ver")
         self.a_video = act("video", "Video kaydet", "", self.video_kaydet, "Saha + kod videosu (mp4)")
+        act("paylas", "Dosya olarak paylaş...", "", self.paylas, "Projeyi robotlarıyla tek dosyaya koy")
+        act("paylasilan", "Paylaşılan dosyayı aç...", "", self.paylasilan_ac, "Başka bir takımdan gelen .synapse dosyasını aç")
+        act("foy", "Yerleşim föyü (PDF)...", "Ctrl+P", self.foy_kaydet, "Robotların sahadaki yerini ölçüleriyle yazdır")
         self.a_awp = {}
         for a_, t in (("6/2", "6 yarım, 2 goal (normal etkinlik)"), ("7/3", "7 yarım, 3 goal (Dünya Şampiyonası'na doğrudan eleme)")):
             a = self.a_awp[a_] = QAction(C(t), self)
@@ -478,8 +545,12 @@ class Ana(Oynatici, QMainWindow):
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(0)
         h.addWidget(self._menu_kur())
-        self.yigin = QStackedWidget()
-        h.addWidget(self.yigin, 1)
+        self.yigin, self.serit = QStackedWidget(), Serit()
+        sag = QVBoxLayout()
+        sag.setSpacing(0)
+        sag.addWidget(self.serit)
+        sag.addWidget(self.yigin, 1)
+        h.addLayout(sag, 1)
         self.setCentralWidget(kok)
         self.sayfalar = {"kod": self._kod_sayfasi()}
         self.yigin.addWidget(self.sayfalar["kod"])
@@ -492,17 +563,36 @@ class Ana(Oynatici, QMainWindow):
         self.sb.addPermanentWidget(self.ilerleme)
 
     def _menu_kur(self):
-        m = QFrame()
+        m = self.menu_kutu = QFrame()
         m.setProperty("panel", "1")
         m.setFixedWidth(176)
+        self.menu_dar, self.menu_yazi = False, []
         v = QVBoxLayout(m)
         v.setContentsMargins(0, 18, 0, 6)
         v.setSpacing(0)
-        for t, px, renk in ((C("VEX Otonom"), 18, tema.BASLIK), (C("Simülatörü"), 13, tema.SOLUK)):
-            x = QLabel(t)
-            x.setFont(tema.baslik(px, px > 14))
-            x.setStyleSheet(f"color:{renk}; padding-left:18px")
-            v.addWidget(x)
+        h = QHBoxLayout()
+        h.setContentsMargins(12, 0, 6, 0)
+        h.setSpacing(10)
+        x = QLabel()
+        o = self.devicePixelRatioF()
+        pm = logo_resmi(round(32 * o))
+        pm.setDevicePixelRatio(o)
+        x.setPixmap(pm)
+        x.setFixedSize(32, 32)
+        x.setAccessibleName(UYGULAMA)
+        h.addWidget(x)
+        x = QLabel(UYGULAMA)
+        x.setFont(tema.baslik(24, True))
+        x.setStyleSheet(f"color:{tema.BASLIK}")
+        h.addWidget(x, 1)
+        self.menu_yazi.append((x, UYGULAMA))
+        v.addLayout(h)
+        v.addSpacing(4)
+        x = QLabel(C("Otonom simülatörü"))
+        x.setFont(tema.baslik(13))
+        x.setStyleSheet(f"color:{tema.SOLUK}; padding-left:12px")
+        v.addWidget(x)
+        self.menu_yazi.append((x, C("Otonom simülatörü")))
         v.addSpacing(18)
         self.menu = {}
         g = QButtonGroup(self)
@@ -516,6 +606,7 @@ class Ana(Oynatici, QMainWindow):
                 v.addSpacing(6)
             for ad, t in L:
                 b = self.menu[ad] = QPushButton("  " + C(t))
+                self.menu_yazi.append((b, "  " + C(t)))
                 b.setProperty("menu", "1")
                 b.setCheckable(True)
                 b.setIcon(simge(ad))
@@ -525,6 +616,20 @@ class Ana(Oynatici, QMainWindow):
                 g.addButton(b)
                 v.addWidget(b)
         return m
+
+    def resizeEvent(self, e):
+        """Dar ekranda (dizüstü, 1366 piksel) sol menü yalnız simge olur; sayfaya yer kalır."""
+        super().resizeEvent(e)
+        dar = self.width() < DAR
+        if dar == self.menu_dar:
+            return
+        self.menu_dar = dar
+        self.menu_kutu.setFixedWidth(56 if dar else 176)
+        for w, t in self.menu_yazi:
+            w.setText("" if dar else t)
+            if isinstance(w, QPushButton):
+                w.setToolTip(t.strip() if dar else "")
+                w.setAccessibleName(t.strip())
 
     def dugme(self, a, ana=False, menu=None):
         """QAction'a bağlı düğme (yazısı ve açık/kapalı durumu eylemle birlikte değişir)."""
@@ -552,9 +657,8 @@ class Ana(Oynatici, QMainWindow):
 
     def ornek_menusu(self):
         m = QMenu(self)
-        for d in sorted(os.listdir(ORNEKLER)):
-            if os.path.exists(os.path.join(ORNEKLER, d, "proje.json")):
-                m.addAction(d).triggered.connect(lambda _=False, d=d: self.proje_ac(os.path.join(ORNEKLER, d)) and self.sayfa("kod"))
+        for d in ornekler():
+            m.addAction(d).triggered.connect(lambda _=False, d=d: self.proje_ac(os.path.join(ORNEKLER, d)) and self.sayfa("kod"))
         return m
 
     def _kod_sayfasi(self):
@@ -571,21 +675,31 @@ class Ana(Oynatici, QMainWindow):
         h.addWidget(self.proje_adi, 1)
         h.addWidget(self.proje_durum)
         h.addSpacing(8)
-        for k in ("ac", "kaydet", "farkli", "yeni"):
-            h.addWidget(self.dugme(self.a[k]))
+        pm = QMenu(self)
+        for k in ("yeni", "ac", "paylasilan"):
+            pm.addAction(self.a[k])
+        o = self.ornek_menusu()
+        o.setTitle(C("Örnek projeler"))
+        pm.addMenu(o)
+        pm.addSeparator()
+        for k in ("kaydet", "farkli", "karsi", "paylas", "foy"):
+            pm.addAction(self.a[k])
+        h.addWidget(self.dugme(C("Proje"), menu=pm))
+        h.addWidget(self.dugme(self.a["kaydet"]))
         m = QMenu(self)
         for a in self.a_awp.values():
             m.addAction(a)
         self.b_awp = self.dugme(C("AWP eşiği"), menu=m)
-        self.b_ornek = self.dugme(C("Örnekler"), menu=self.ornek_menusu())
-        h.addWidget(self.b_ornek)
         h.addWidget(self.b_awp)
         h.addSpacing(14)
-        for k in ("yer", "video", "test"):
+        for k in ("yer", "karsi", "video", "test"):
             h.addWidget(self.dugme(self.a[k]))
         v.addWidget(w)
 
-        self.orta = orta = QSplitter(Qt.Horizontal)
+        self._yerlesti, self._alta_indi = False, None
+        self.orta = orta = Bolme(Qt.Horizontal)
+        orta.boyut.connect(lambda: self._yerlesti and QTimer.singleShot(0, self.cubugu_sigdir))
+        orta.setChildrenCollapsible(False)               # kod paneli yanlışlıkla 0 genişliğe kapanmasın
         orta.setHandleWidth(3)
         sol_w = QWidget()
         sv = QVBoxLayout(sol_w)
@@ -609,13 +723,14 @@ class Ana(Oynatici, QMainWindow):
         av.setContentsMargins(0, 0, 0, 0)
         av.setSpacing(1)
         w, h = self.cubuk(48)
+        self.oynat_cubugu = w
         h.addWidget(self.dugme(self.a_calis, True))
         for a in (self.a_dur, self.a_bastan, self.a_satir):
             h.addWidget(self.dugme(a))
         h.addSpacing(8)
         self.hiz = QSlider(Qt.Horizontal)
         self.hiz.setRange(1, 40)
-        self.hiz.setMinimumWidth(60)
+        self.hiz.setMinimumWidth(46)
         self.hiz.setMaximumWidth(120)
         self.hiz_lbl = QLabel()
         self.hiz_lbl.setMinimumWidth(38)
@@ -627,6 +742,7 @@ class Ana(Oynatici, QMainWindow):
         self._hiz_degisti()
         self.her_satir = QCheckBox(C("Her satırda dur"))
         self.her_satir.setChecked(self.ayar_al("her_satir", False, bool))
+        self.her_satir.ensurePolished(); self.her_satir.setMinimumWidth(self.her_satir.sizeHint().width() + 8)          # stil uygulanmadan ölçülürse yazı kesiliyor
         h.addWidget(self.her_satir)
         self.canli = QCheckBox(C("Anlık oynat"))
         self.canli.setToolTip(C("Kod değişince (yazma durunca) kendiliğinden derle ve maçı baştan oynat.\n"
@@ -634,6 +750,8 @@ class Ana(Oynatici, QMainWindow):
         self.canli.setChecked(self.ayar_al("canli", True, bool))
         self.canli.toggled.connect(self._canli_degisti)
         h.addWidget(self.canli)
+        self.oynat_satiri = h
+        self.onay_yeri = h.indexOf(self.her_satir)
         h.addStretch(1)
         m = QMenu(self)
         for ad in KAMERALAR:
@@ -665,6 +783,7 @@ class Ana(Oynatici, QMainWindow):
         x.setStyleSheet(f"color:{tema.SOLUK}; font-size:13px; padding-right:14px")
         x.setMinimumWidth(10)
         h.addWidget(x)
+        self.ipucu, self.sekme_satiri = x, h
         av.addWidget(w)
         av.addWidget(self.alt_yigin, 1)
         sol.addWidget(alt)
@@ -703,12 +822,16 @@ class Ana(Oynatici, QMainWindow):
                 QApplication.restoreOverrideCursor()
             self.yigin.addWidget(w)
         self.acik_sayfa = ad
+        if self.focusWidget() in (None, *self.menu.values()):      # odak çizgisi eski ya da ilk düğmede kalmasın
+            self.menu[ad].setFocus()
         self.menu[ad].setChecked(True)
         w = self.sayfalar[ad]
         for ad_ in ("tazele", "secenekleri_doldur"):
             if ad != "kod" and hasattr(w, ad_):
                 getattr(w, ad_)()
         self.yigin.setCurrentWidget(w)
+        if ad == "kod" and self.isVisible() and not self._yerlesti:       # sayfa görünmeden genişliği belli olmaz: bölme ilk açılışta ayarlanır
+            QTimer.singleShot(0, self.yerlesimi_ayarla)
         self._baslik()
         return True
 
@@ -783,13 +906,32 @@ class Ana(Oynatici, QMainWindow):
         super().showEvent(e)
         if not getattr(self, "_ilk_gosterim", False):
             self._ilk_gosterim = True
-            QTimer.singleShot(150, self.yerlesimi_ayarla)
+            if self.acik_sayfa == "kod":
+                QTimer.singleShot(150, self.yerlesimi_ayarla)
 
     def yerlesimi_ayarla(self):
+        self._yerlesti = True
+        self.cubugu_sigdir()
         w = self.orta.width()
-        self.orta.setSizes([int(w * 0.64), int(w * 0.36)])
+        a = max(int(w * 0.64), self.orta.widget(0).minimumWidth())          # oynatma çubuğu kesilmesin
+        self.orta.setSizes([a, w - a])
         y = self.sol.height()
         self.sol.setSizes([max(200, y - 270), 270])
+
+    def cubugu_sigdir(self):
+        """Oynatma çubuğu ile kod paneli yan yana sığmıyorsa iki onay kutusu alttaki sekme satırına iner."""
+        kutu = (self.her_satir, self.canli)
+        if self._alta_indi is None:
+            self._alta_indi, self._cubuk_tam = False, self.oynat_cubugu.minimumSizeHint().width()
+        alta = self.orta.width() < self._cubuk_tam + max(p.minimumSizeHint().width() for p in self.paneller) + self.orta.handleWidth()
+        if alta != self._alta_indi:
+            self._alta_indi = alta
+            for k, x in enumerate(kutu):
+                (self.sekme_satiri if alta else self.oynat_satiri).insertWidget(self.sekme_satiri.indexOf(self.ipucu) if alta else self.onay_yeri + k, x)
+            self.ipucu.setVisible(not alta)
+            self.sekme_satiri.setContentsMargins(0, 0, 14 if alta else 0, 0)
+            self.oynat_satiri.activate()
+        self.orta.widget(0).setMinimumWidth(self.oynat_cubugu.minimumSizeHint().width())
 
     def _hiz_degisti(self):
         self.hiz_lbl.setText(sayi(self.hiz.value() / 10, 1) + "x")
@@ -827,6 +969,7 @@ class Ana(Oynatici, QMainWindow):
             AWP_ESIK[pr.awp]
             for r in pr.robotlar:
                 gps_oku(r.get("gps"))
+                sensor_oku(r.get("sensorler"))
             robot_ayni = eski is not None and [(r["robot"], bool(r.get("on_yukleme"))) for r in eski.robotlar] == \
                 [(r["robot"], bool(r.get("on_yukleme"))) for r in pr.robotlar] and (eski.sure, eski.skills, eski.veri.get("yukleyiciler")) == (pr.sure, pr.skills, pr.veri.get("yukleyiciler")) and not getattr(self, "model_eski", False)
             if not robot_ayni:
@@ -838,6 +981,9 @@ class Ana(Oynatici, QMainWindow):
             QMessageBox.critical(self, C("Proje açılamadı"), f"{klasor}\n\n{acilmama_nedeni(e)}")
             return False
         self.pr = pr
+        if self.serit.tur != "kurtar":
+            self.serit.gizle()
+        self._disk_oku()
         self.model_eski = False
         self._json_degisti = False
         self.gecici_baslangic = self.izlenen = None
@@ -862,18 +1008,42 @@ class Ana(Oynatici, QMainWindow):
         self.ayar.setValue("son_proje", klasor)
         self.mac.cfg.awp_halves, self.mac.cfg.awp_goals = AWP_ESIK[pr.awp]
         self.mac.gps = [gps_oku(r.get("gps")) for r in pr.robotlar]
+        self.mac.sensor = [sensor_oku(r.get("sensorler")) for r in pr.robotlar]
         self._baslik()
         self.bastan()
         self.son_projeye_yaz()
         self.sb.showMessage(C("Açıldı: {yol}", yol=klasor), 5000)
         return True
 
+    def foy_kaydet(self):
+        """Projedeki başlangıç yerlerinin ölçülü planı, A4 PDF."""
+        from uygulama import plan
+        self.ayak_izleri()
+        yol, _ = QFileDialog.getSaveFileName(self, C("Yerleşim föyünü kaydet"), os.path.join(self.pr.klasor, C("yerlesim") + ".pdf"), "PDF (*.pdf)")
+        if not yol:
+            return
+        if plan.foy_yaz(yol, self.pr, ROBOT_AD, self.son_sonuc()):
+            self.sb.showMessage(C("Yazıldı: {yol}", yol=yol), 8000)
+        else:
+            QMessageBox.critical(self, C("Yazılamadı"), C("Dosya başka bir programda açık olabilir: {yol}", yol=yol))
+
+    def ayak_izleri(self):
+        from uygulama import plan
+        for i, r in enumerate(self.pr.robotlar):
+            plan.ayak_izi(self.mac, i, r["robot"])
+
+    def son_sonuc(self):
+        """Açık projenin son koşusu: '60 puan, AWP'; koşulmadıysa None."""
+        k = os.path.normcase(os.path.abspath(self.pr.klasor))
+        r = next((x.get("sonuc") for x in self.son_projeler() if os.path.normcase(x["klasor"]) == k), None)
+        return None if not r else C("{p} puan", p=r["puan"]) + (", AWP" if r["awp"] else "")
+
     def _baslik(self):
         if self.pr is None:
             return
         deg = any(p.ed.document().isModified() for p in self.paneller) or getattr(self, "_json_degisti", False)
         izle = "" if self.izlenen is None else "  [" + C("deneme #{n} izleniyor", n=self.izlenen) + "]"
-        self.setWindowTitle(f"{'* ' if deg else ''}{C(self.pr.ad)}{izle} - {C('VEX Otonom Simülatörü')}")
+        self.setWindowTitle(f"{'* ' if deg else ''}{C(self.pr.ad)}{izle} - {UYGULAMA}")
         self.proje_adi.setText(C(self.pr.ad))
         self.proje_adi.setToolTip(f"{C(self.pr.ad)}\n{self.pr.klasor}")
         self.proje_durum.setText(izle.strip() or (C("kaydedilmedi") if deg else C("örnek proje") if self._ornek_mi() else C("kaydedildi")))
@@ -904,35 +1074,199 @@ class Ana(Oynatici, QMainWindow):
             return False
         if c == QMessageBox.Save:
             return self.kaydet()
+        self._kurtarma_bitti()
         return True
 
+    # ------------------------------------------------------------------ dosyalar: dışarıdaki değişiklik ve kurtarma
+    def _disk_oku(self):
+        self.disk = {}
+        for i in range(len(self.pr.robotlar)):
+            try:
+                self.disk[i] = (os.stat(self.pr.yol(i)).st_mtime_ns, self.pr.kaynak(i))
+            except (OSError, UnicodeDecodeError):
+                pass
+
+    def _disk_bak(self):
+        """Kod dosyası VS Code gibi başka bir düzenleyicide değişmiş mi? Burada değişiklik yoksa yenisi yüklenir, varsa sorulur."""
+        if self.pr is None or QApplication.activeModalWidget() is not None or len(self.paneller) != len(self.pr.robotlar):
+            return
+        for i, (mt, eski) in list(self.disk.items()):
+            try:
+                yeni_mt = os.stat(self.pr.yol(i)).st_mtime_ns
+                if yeni_mt == mt:
+                    continue
+                yeni = self.pr.kaynak(i)
+            except (OSError, UnicodeDecodeError):
+                continue                                          # öbür program şu an yazıyor olabilir
+            self.disk[i] = (yeni_mt, yeni)
+            p = self.paneller[i]
+            if yeni in (eski, p.ed.toPlainText()):
+                continue
+            ad = self.pr.robotlar[i]["kod"]
+            if not p.ed.document().isModified():
+                self._disktekini_al(i, yeni)
+                self.sb.showMessage(C("{ad} başka bir programda değişti; yeni hali yüklendi.", ad=ad), 6000)
+            else:
+                self.serit.goster("uyari", C("{ad} başka bir programda da değişti. Burada kaydedilmemiş değişikliğin var; kaydedersen oradaki silinir.", ad=ad),
+                                  [(C("Dosyadakini yükle"), lambda i=i: self._disktekini_al(i, self.pr.kaynak(i))), (C("Benimkini tut"), None)], kapat=False, ad="disk")
+
+    def _disktekini_al(self, i, metin):
+        ed = self.paneller[i].ed
+        y = ed.verticalScrollBar().value()
+        ed.selectAll()
+        ed.insertPlainText(metin)                                 # geri alınabilsin
+        ed.document().setModified(False)
+        ed.verticalScrollBar().setValue(y)
+        self._baslik()
+
+    def panel_buyut(self, i):
+        """Tek robotun kodu bütün yüksekliği alır; ikinci basışta ikisi de görünür."""
+        tek = self.paneller[i].b_buyut.text() == C("Büyüt")
+        for k, p in enumerate(self.paneller):
+            p.setVisible(k == i or not tek)
+            p.b_buyut.setText(C("İkisini göster") if tek else C("Büyüt"))
+
+    def kod_al(self, i):
+        """VEXcode projesinin kodunu robotun paneline getir (geri alınabilir)."""
+        yol, _ = QFileDialog.getOpenFileName(self, C("VEXcode kodunu seç"), "", C("VEXcode kodu") + " (*.v5cpp *.v5python *.cpp *.py)")
+        if not yol:
+            return
+        try:
+            v = aktar.oku(yol)
+        except (OSError, aktar.AktarHatasi) as e:
+            QMessageBox.warning(self, C("Kod alınamadı"), hata(e.strerror if isinstance(e, OSError) else e))
+            return
+        r, p = self.pr.robotlar[i], self.paneller[i]
+        if v["dil"] != r.get("dil", "cpp"):
+            QMessageBox.warning(self, C("Dil farklı"), C("Bu robotun kodu {a}, seçtiğin dosya {b}. {b} için yeni bir proje aç.",
+                                                          **{k: "Python" if d == "py" else "C++" for k, d in (("a", r.get("dil", "cpp")), ("b", v["dil"]))}))
+            return
+        p.ed.selectAll()
+        p.ed.insertPlainText(v["metin"])
+        self.sb.showMessage(C("{n} dosyadan kod alındı. Port uyarısı varsa portları robotunkilerle değiştir. Ctrl+Z geri alır.", n=len(v["dosyalar"])), 12000)
+
+    def _degisti_mi(self):
+        return self.pr is not None and (any(p.ed.document().isModified() for p in self.paneller) or self._json_degisti)
+
+    def _kurtarma_yaz(self):
+        if self._degisti_mi() and not self.kurtar_bekliyor:
+            kurtarma_yaz(dict(klasor=self.pr.klasor, ad=self.pr.ad, kodlar=[p.ed.toPlainText() for p in self.paneller], veri=self.pr.veri))
+
+    def _kurtar_sor(self, k):
+        """Son oturum kaydedilmeden kapanmış."""
+        self.kurtar_bekliyor = True
+
+        def sil():
+            self.kurtar_bekliyor = False
+            kurtarma_sil()
+
+        def yukle():
+            if not self.proje_ac(k["klasor"]) or len(k["kodlar"]) != len(self.paneller):
+                return
+            for p, t in zip(self.paneller, k["kodlar"]):
+                if t != p.ed.toPlainText():
+                    p.ed.selectAll()
+                    p.ed.insertPlainText(t)
+            if k["veri"] != self.pr.veri and [r["robot"] for r in k["veri"]["robotlar"]] == [r["robot"] for r in self.pr.robotlar]:
+                self.pr.veri = k["veri"]
+                self._json_degisti = True
+                for i, p in enumerate(self.paneller):
+                    p.konum_goster(*self.pr.baslangic(i))
+            self.kurtar_bekliyor = False
+            self.bastan()
+            self._baslik()
+            self.sayfa("kod")
+        self.serit.goster("uyari", C("Program son seferinde '{ad}' projesi kaydedilmeden kapanmış.", ad=C(str(k.get("ad")))),
+                          [(C("Değişiklikleri geri getir"), yukle), (C("Sil"), sil)], kapat=False, ad="kurtar")
+
+    def _kurtarma_bitti(self):
+        """Değişiklikler kaydedildi ya da bırakıldı. Önceki oturumun yanıtlanmamış kopyası durur, sonraki açılışta yine sorulur."""
+        if not self.kurtar_bekliyor:
+            kurtarma_sil()
+
+    def _yazilamadi(self, e):
+        QMessageBox.critical(self, C("Kaydedilemedi"), C("Dosya yazılamadı: {neden}\nDosya salt okunur ya da başka bir programda açık olabilir. Kodun burada duruyor; Farklı kaydet ile başka yere kaydedebilirsin.",
+                                                       neden=f"{os.path.basename(getattr(e, 'filename', '') or self.pr.klasor).removesuffix('.tmp')} ({e.strerror or e})"))
+
     def _ornek_mi(self):
-        return os.path.normcase(os.path.abspath(self.pr.klasor)).startswith(os.path.normcase(os.path.abspath(ORNEKLER)))
+        return ornek_mi(self.pr.klasor)
 
     def kaydet(self):
         if self._ornek_mi():
             QMessageBox.information(self, C("Örnek proje"), C("Örnek projeler değiştirilmez. Değişiklikleri yeni bir klasöre kaydedin."))
             return self.farkli_kaydet()
-        self.pr.kaydet(self.kaynaklar())
-        for p in self.paneller:
-            p.ed.document().setModified(False)
-        self._json_degisti = False
+        self._disk_bak()
+        if self.serit.tur == "disk" and QMessageBox.question(self, C("Dosya değişti"), C("Kod dosyası başka bir programda da değişti. Kaydedersen oradaki değişiklik silinir. Kaydedilsin mi?"),
+                                                             QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return False
+        try:
+            self.pr.kaydet(self.kaynaklar())
+        except OSError as e:
+            self._yazilamadi(e)
+            return False
+        self._kaydedildi()
+        self._hali_sakla()
         self._baslik()
         self.sb.showMessage(C("Kaydedildi: {yol}", yol=self.pr.klasor), 4000)
         return True
 
-    def farkli_kaydet(self):
-        os.makedirs(PROJELER, exist_ok=True)
-        d = QFileDialog.getExistingDirectory(self, C("Projeyi kaydetmek için boş bir klasör seçin"), PROJELER)
-        if not d:
-            return False
-        if os.listdir(d) and not os.path.exists(os.path.join(d, "proje.json")):
-            QMessageBox.warning(self, C("Klasör dolu"), C("Lütfen boş bir klasör seçin (ya da bir proje klasörü)."))
-            return False
-        self.pr.kaydet(self.kaynaklar(), klasor=d)
+    def _hali_sakla(self, sonuc=None):
+        """Kodun bu hali karşılaştırma için saklansın; yazılamazsa oynatmayı ya da kaydetmeyi bozmaz."""
+        try:
+            gecmis.ekle(self.pr.klasor, self.pr.veri, self.kaynaklar(), sonuc)
+        except (OSError, ValueError) as e:
+            self.sb.showMessage(C("Kodun bu hali saklanamadı: {neden}", neden=str(e)), 6000)
+
+    def karsilastir(self):
+        from uygulama.karsilastir import KarsilastirPenceresi
+        if self.calisiyor:
+            self.duraklat_devam()
+        self.ayak_izleri()
+        KarsilastirPenceresi(self).show()
+
+    def hale_don(self, h):
+        """Editördeki kodu ve yerleşimi saklanan hale çevir (kaydetmeden)."""
+        if [(r["robot"], bool(r.get("on_yukleme")), r["kod"]) for r in h["veri"]["robotlar"]] != [(r["robot"], bool(r.get("on_yukleme")), r["kod"]) for r in self.pr.robotlar]:
+            QMessageBox.information(self, C("Bu hale dön"), C("O zaman projedeki robotlar farklıydı; yalnız aynı robotlarla kaydedilen hallere dönülebilir."))
+            return
+        for p, t in zip(self.paneller, (h["kaynaklar"].get(i, "") for i in range(len(self.paneller)))):
+            if t != p.ed.toPlainText():
+                p.ed.selectAll()
+                p.ed.insertPlainText(t)                     # Ctrl+Z ile geri alınabilir
+        if h["veri"]["robotlar"] != self.pr.robotlar:
+            self.pr.veri["robotlar"] = json.loads(json.dumps(h["veri"]["robotlar"]))
+            self._json_degisti = True
+            self.mac.gps = [gps_oku(r.get("gps")) for r in self.pr.robotlar]
+            self.mac.sensor = [sensor_oku(r.get("sensorler")) for r in self.pr.robotlar]
+            for i, p in enumerate(self.paneller):
+                p.konum_goster(*self.pr.baslangic(i))
+        self.bastan()
+        self._baslik()
+        self.sayfa("kod")
+
+    def _kaydedildi(self):
         for p in self.paneller:
             p.ed.document().setModified(False)
         self._json_degisti = False
+        self._disk_oku()
+        self.serit.gizle("disk")
+        self._kurtarma_bitti()
+
+    def farkli_kaydet(self):
+        ad, ok = QInputDialog.getText(self, C("Farklı kaydet"), C("Yeni projenin adı") + ":", QLineEdit.Normal, C(self.pr.ad))
+        ad = ad.strip()
+        if not ok or not ad:
+            return False
+        eski, d = (self.pr.klasor, self.pr.veri.get("ad")), yeni_klasor(ad)
+        try:
+            self.pr.veri["ad"] = ad
+            self.pr.kaydet(self.kaynaklar(), klasor=d)
+        except OSError as e:
+            self.pr.klasor, self.pr.veri["ad"] = eski
+            self._yazilamadi(e)
+            return False
+        self._kaydedildi()
+        self.son_projeye_yaz()
         self.ayar.setValue("son_proje", d)
         self._baslik()
         self.sb.showMessage(C("Kaydedildi: {yol}", yol=d), 4000)
@@ -952,13 +1286,8 @@ class Ana(Oynatici, QMainWindow):
         if dlg.exec() != QDialog.Accepted:
             return
         veri = dlg.veri()
-        os.makedirs(PROJELER, exist_ok=True)
-        d = QFileDialog.getExistingDirectory(self, C("Yeni proje için boş bir klasör seçin (ya da oluşturun)"), PROJELER)
-        if not d:
-            return
-        if os.listdir(d):
-            QMessageBox.warning(self, C("Klasör dolu"), C("Lütfen boş bir klasör seçin."))
-            return
+        d = yeni_klasor(veri["ad"])
+        os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "proje.json"), "w", encoding="utf8") as f:
             json.dump(veri, f, ensure_ascii=False, indent=2)
         for r in veri["robotlar"]:
@@ -980,22 +1309,116 @@ class Ana(Oynatici, QMainWindow):
         self._baslik()
         self.bastan()
 
-    def robot_ekle(self):
-        """Robot kaydı penceresi; kaydedilince robot tek başına bir deneme projesinde açılır."""
-        from uygulama.robot_kayit import RobotKayitDialog
+    def robot_ekle(self, *_, duzenle=None):
+        """Robot kaydı penceresi; kaydedilince robot tek başına bir deneme projesinde açılır. duzenle: kayıtlı robotun kimliği."""
+        from uygulama.robot_kayit import RobotKayitDialog, cadsiz
+        if duzenle and cadsiz(duzenle):
+            return self.basit_robot(duzenle=duzenle)
         if self.calisiyor:
             self.duraklat_devam()
         dlg = RobotKayitDialog(self)
+        if duzenle:
+            try:
+                dlg.duzenle(duzenle)
+            except (OSError, ValueError, KeyError, IndexError) as e:
+                dlg.reject()
+                QMessageBox.warning(self, C("Robotu düzenle"), C("Kayıt okunamadı:") + f" {hata(e)}")
+                return
         ok = dlg.exec() == QDialog.Accepted
         self.saha.ciz()
         if not ok:
             return
+        self.robotlar_degisti()
+        self.deneme_projesi(dlg.kimlik)
+
+    def basit_robot(self, *_, duzenle=None):
+        """Ölçülerden robot; kaydedilince deneme projesinde açılır."""
+        from uygulama.basit_robot import BasitRobotDialog
+        if self.calisiyor:
+            self.duraklat_devam()
+        d = BasitRobotDialog(self, duzenle)
+        if d.exec() == QDialog.Accepted:
+            self.robotlar_degisti()
+            self.deneme_projesi(d.kimlik)
+
+    def robotlar_degisti(self):
+        """Yeni robot öbür sayfaların listelerinde de görünsün."""
         robot_listesi()
-        for ad in ("mac", "sk", "ur", "tak", "rob"):                     # yeni robot bu sayfaların listelerinde de görünsün
+        for ad in ("mac", "sk", "ur", "tak", "rob"):
             w = self.sayfalar.get(ad)
             if w is not None and hasattr(w, "robotlari_tazele"):
                 w.robotlari_tazele(robot_listesi())
-        self.deneme_projesi(dlg.kimlik)
+
+    # ------------------------------------------------------------------ paylaşım dosyası
+    def _paylas_sor(self, ad, kimlikler):
+        """(dosya yolu, ölçümler de eklensin mi) ya da None."""
+        olcumlu = False
+        if any(olcumler.oku(r) for r in kimlikler):
+            q = QMessageBox(QMessageBox.Question, C("Paylaş"), C("Dosyaya robot, kod ve başlangıç yerleri konur. Takım kayıtları ve erişim anahtarı konmaz."),
+                            QMessageBox.Ok | QMessageBox.Cancel, self)
+            k = QCheckBox(C("Robotun gerçek ölçümlerini de ekle"))
+            q.setCheckBox(k)
+            if q.exec() != QMessageBox.Ok:
+                return None
+            olcumlu = k.isChecked()
+        os.makedirs(PROJELER, exist_ok=True)
+        temiz = re.sub(r'[<>:"/\\|?*]+', " ", ad).strip()[:60] or "synapse"
+        yol, _ = QFileDialog.getSaveFileName(self, C("Paylaşım dosyasını kaydet"), os.path.join(PROJELER, temiz + paket.UZANTI), "Synapse (*.synapse)")
+        return (yol, olcumlu) if yol else None
+
+    def _paketle(self, fn, hedef):
+        try:
+            fn(*hedef)
+        except (OSError, ValueError, KeyError) as e:
+            QMessageBox.critical(self, C("Yazılamadı"), hata(e))
+            return
+        self.sb.showMessage(C("Yazıldı: {yol}", yol=hedef[0]), 8000)
+        QMessageBox.information(self, C("Paylaşım dosyası hazır"), C("{yol}\n\nBu dosyayı istediğiniz yolla gönderin. Karşı taraf Synapse'te Proje > Paylaşılan dosyayı aç ile açar.", yol=hedef[0]))
+
+    def paylas(self):
+        if not self._kayit_sor():
+            return
+        klasor = self.pr.klasor
+        h = self._paylas_sor(self.pr.ad, [r["robot"] for r in self.pr.robotlar])
+        if h:
+            self._paketle(lambda yol, o: paket.proje_yaz(yol, klasor, o), h)
+
+    def robot_paylas(self, kimlik):
+        h = self._paylas_sor(ROBOT_AD[kimlik], [kimlik])
+        if h:
+            self._paketle(lambda yol, o: paket.robot_yaz(yol, kimlik, o), h)
+
+    def paylasilan_ac(self, yol=None):
+        """Başkasından gelen .synapse dosyası: robotu ve projeyi ekler, projeyi açar."""
+        if not yol:
+            yol, _ = QFileDialog.getOpenFileName(self, C("Paylaşılan dosyayı aç"), os.path.expanduser("~"), "Synapse (*.synapse)")
+        if not yol:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            r = paket.ac(yol)
+        except (OSError, ValueError) as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, C("Dosya açılamadı"), hata(e))
+            return
+        QApplication.restoreOverrideCursor()
+        self.robotlar_degisti()
+        if r["klasor"]:
+            if self.proje_ac(r["klasor"]):
+                self.sayfa("kod")
+        else:
+            self.sayfa("rob")
+            QMessageBox.information(self, C("Robot eklendi"), C("{ad} robotlar listesinde.", ad=ROBOT_AD[next(iter(r["robotlar"].values()))]) if r["yeni"] else
+                                    C("Bu robot zaten kayıtlıydı; değişen bir şey yok."))
+
+    def dragEnterEvent(self, e):
+        if any(u.toLocalFile().lower().endswith(paket.UZANTI) for u in e.mimeData().urls()):
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        yol = next((u.toLocalFile() for u in e.mimeData().urls() if u.toLocalFile().lower().endswith(paket.UZANTI)), None)
+        if yol:
+            QTimer.singleShot(0, lambda: self.paylasilan_ac(yol))
 
     def awp_uret(self):
         self.sayfa("ur")
@@ -1069,6 +1492,22 @@ class Ana(Oynatici, QMainWindow):
         self._baslik()
         self.bastan()
 
+    def sensor_ayarla(self, i):
+        from uygulama.sensor_pencere import SensorDialog
+        r = self.pr.robotlar[i]
+        self.bastan()                                       # yerler robotun başlangıç duruşunda gösterilir
+        dolu = set(donanim(r["robot"])["motors"]) | set(donanim(r["robot"])["imu"]) | set(donanim(r["robot"])["three_wire"]) | ({r["gps"]["port"]} if r.get("gps") else set())
+        d = SensorDialog(self, r.get("sensorler"), ROBOT_AD.get(r["robot"], r["robot"]), self.mac, i, r.get("dil") or "cpp", dolu)
+        if d.exec() != QDialog.Accepted or d.deger() == r.get("sensorler"):
+            return
+        r.pop("sensorler", None)
+        if d.deger():
+            r["sensorler"] = d.deger()
+        self.mac.sensor[i] = sensor_oku(r.get("sensorler"))
+        self._json_degisti = True
+        self._baslik()
+        self.bastan()
+
     def kaynaklar(self):
         return {i: p.ed.toPlainText() for i, p in enumerate(self.paneller)}
 
@@ -1104,6 +1543,7 @@ class Ana(Oynatici, QMainWindow):
         if self.canli_hata:
             i, (_, ileti) = next(iter(self.canli_hata.items()))
             self.sb.showMessage(C("Kod henüz derlenmiyor, son çalışan kod oynuyor") + f"  |  {self.robot_adi(i)}: {hata(ileti)}")
+            self._guncelle()
             return
         self.sb.showMessage(C("Kod derlendi, maç yeni kodla baştan oynuyor"), 4000)
         self._baslat()
@@ -1141,7 +1581,7 @@ class Ana(Oynatici, QMainWindow):
     def _hazirla(self):
         """Maçı t=0'a al, programları editördeki metinden kur. Hata varsa satırı işaretle."""
         self.calisiyor = False
-        self.mac.reset(self.gecici_baslangic or self.pr.baslangiclar())
+        self.mac.reset(self.gecici_baslangic or self.pr.baslangiclar(), isci.cek(self.izlenen, len(self.pr.robotlar)))
         self.olaylar.clear()
         for p in self.paneller:
             p.ekran.clear()
@@ -1154,6 +1594,9 @@ class Ana(Oynatici, QMainWindow):
         try:
             self.kos = self.pr.kosucu(self.mac, self.kaynaklar())
             self.izlemeye_basla(self.kaynaklar())
+            self.serit.gizle("ic")
+        except OnayYok:
+            self.serit.goster("uyari", C("Bu proje başkasından geldi. Kodu sağda okuyabilirsin; sen izin verene kadar çalışmaz."), [(C("Kodu çalıştır"), self._kodu_onayla)], kapat=False, ad="onay")
         except CppError as e:
             i = e.robot or 0
             self.paneller[i].ed.set_marks(None, e.line)
@@ -1162,6 +1605,9 @@ class Ana(Oynatici, QMainWindow):
             self.sb.showMessage(f"{self.robot_adi(i)}: {hata(e)}", 10000)
         except Exception as e:
             self.olaylar.yaz(f"{C('HATA')}: {type(e).__name__}: {e}", "kotu")
+            metin = gunluge_yaz(type(e), e, e.__traceback__)
+            self.serit.goster("hata", C("Maç başlatılamadı: {neden}", neden=f"{type(e).__name__}: {str(e)[:160]}"),
+                              [(C("Hata raporunu kopyala"), lambda: QApplication.clipboard().setText(metin))], ad="ic")
         self.kod_eski = False
         self.canli_hata = {}
         self.canli_zam.stop()
@@ -1171,6 +1617,25 @@ class Ana(Oynatici, QMainWindow):
         self._guncelle()
         self.saha.ciz()
         return self.kos is not None
+
+    def _kodu_onayla(self):
+        """Başkasından gelen projenin kodu çalışabilir."""
+        self.pr.veri.pop("disaridan", None)
+        try:
+            self.pr.kaydet()
+        except OSError:
+            self._json_degisti = True
+        self.bastan()
+
+    def _soldur(self):
+        """Tabeladaki sonuç eski kodun: soluk gösterilir."""
+        eski = bool(self.canli_hata) or self.kod_eski and not self.calisiyor
+        if eski != (self.skor.graphicsEffect() is not None):
+            e = QGraphicsOpacityEffect(self.skor) if eski else None
+            if e:
+                e.setOpacity(.35)
+            self.skor.setGraphicsEffect(e)
+            self.skor.setToolTip(C("Bu sonuç kodun önceki halinin") if eski else "")
 
     def _denemeyi_birak(self):
         """İzlenen test denemesinden çık: robotlar yine projedeki yerlerinden başlar."""
@@ -1230,7 +1695,7 @@ class Ana(Oynatici, QMainWindow):
         self.tek_satir, self.calisiyor, self.saat = True, True, None
 
     def denemeyi_izle(self, tohum, starts):
-        """Denemeyi kendi başlangıç hatasıyla oynat. Çalıştır, Baştan, Yerleşim ya da proje açmak projenin kendi yerine döndürür."""
+        """Denemeyi kendi şartlarıyla oynat. Çalıştır, Baştan, Yerleşim ya da proje açmak projenin kendi yerine döndürür."""
         if self.saha.yerlesim:
             self.a_yer.setChecked(False)
             self.saha.yerlesim = False
@@ -1238,7 +1703,7 @@ class Ana(Oynatici, QMainWindow):
         self._baslik()
         self.sayfa("kod")
         self._izleyerek_baslat()
-        self.sb.showMessage(C("Test denemesi #{n} izleniyor (başlangıç hatasıyla; proje değişmedi). Çalıştır ya da Baştan projenin kendi başlangıcına döner.", n=tohum), 10000)
+        self.sb.showMessage(C("Test denemesi #{n} izleniyor (kendi şartlarıyla; proje değişmedi). Çalıştır ya da Baştan projenin kendi başlangıcına döner.", n=tohum), 10000)
 
     def _dongu(self):
         if not (self.calisiyor and self.kos is not None):
@@ -1288,6 +1753,7 @@ class Ana(Oynatici, QMainWindow):
             if self.izlenen is None and not self.kod_eski:
                 r = self.mac.result
                 self.son_projeye_yaz(dict(puan=r["puan"], awp=bool(r["awp"])))
+                self._hali_sakla(dict(puan=int(r["puan"]), awp=bool(r["awp"])))
         if dur:
             self.calisiyor, self.tek_satir = False, False
             self.a_dur.setText(C("Devam") if not self.kos.over else C("Duraklat"))
@@ -1307,6 +1773,7 @@ class Ana(Oynatici, QMainWindow):
 
     def _guncelle(self):
         m, k = self.mac, self.kos
+        self._soldur()
         skor, satirlar, durumlar, n_olay = self.goruntu()
         r = skor["sonuc"]
         self.skor.guncelle(skor, "; ".join(okunur(x, self.robot_adi, ROBOT_AD) for x in r["neden"]) if r and not r["awp"] else "")
@@ -1326,6 +1793,7 @@ class Ana(Oynatici, QMainWindow):
                 e = getattr(self, "hata_yazisi", {}).get(i)
                 p.durum.setText(e or "")
                 p.durum.setStyleSheet(f"color:{tema.HATA if e else tema.SOLUK}")
+                p.uyari_goster([])
             return
         t = self.goruntu_t()
         for i, p in enumerate(self.paneller):
@@ -1344,7 +1812,8 @@ class Ana(Oynatici, QMainWindow):
             p.ed.set_marks(None if self.sabit is not None else satirlar[i], err, follow=p.takip)
             g = next((g for g in (*self.gorevler[i], *G) if g.no == no), None)
             pos, yaw = self.saha.poz(i)
-            yer = f"({sayi(pos[0], 2, True)}, {sayi(pos[1], 2, True)}) m, {math.degrees(yaw):.0f}°"
+            k_, b_ = (39.3701, "in") if dil.BIRIM == "in" else (1, "m")
+            yer = f"({sayi(pos[0] * k_, 2, True)}, {sayi(pos[1] * k_, 2, True)}) {b_}, {math.degrees(yaw):.0f}°"
             if prog.error or i in self.canli_hata:
                 yazi = hata(prog.error or self.canli_hata[i][1])
             elif g is not None and g.tur not in ("suruyor", "son"):
@@ -1354,6 +1823,7 @@ class Ana(Oynatici, QMainWindow):
             p.durum.setText(yazi)
             p.durum.setToolTip(yazi)
             p.durum.setStyleSheet(f"color:{tema.HATA if prog.error or i in self.canli_hata else tema.SOLUK}")
+            p.uyari_goster([hata(x) for x in k.ctx[i].warnings])
             scr = k.ctx[i].screen
             if p.ekran.count() != len(scr):
                 p.ekran.clear()
@@ -1363,7 +1833,7 @@ class Ana(Oynatici, QMainWindow):
     # ------------------------------------------------------------------ arka plan işleri
     def _havuz(self):
         if self.havuz is None:
-            self.havuz = cf.ProcessPoolExecutor(max_workers=max(1, min(3, (os.cpu_count() or 2) - 1)))
+            self.havuz = cf.ProcessPoolExecutor(max_workers=int(max(1, min(3, (os.cpu_count() or 2) - 1, bos_bellek_mb() // 450))), initializer=isci_bagla)
         return self.havuz
 
     def test_baslat(self, n=100):
@@ -1405,7 +1875,7 @@ class Ana(Oynatici, QMainWindow):
                                                                        "Başka bir yer ya da ad seçin.", yol=yol))
             return
         f = self._havuz().submit(isci.video, self.pr.klasor, json.loads(json.dumps(self.pr.veri)), self.kaynaklar(), yol,
-                                 self.gecici_baslangic)
+                                 self.gecici_baslangic, self.izlenen)
         self.isler = [(f, "video", yol)]
         self.ilerleme.setRange(0, 0)
         self.ilerleme.setFormat("video")
@@ -1451,6 +1921,10 @@ class Ana(Oynatici, QMainWindow):
             return
         self.zam.stop()
         self.canli_zam.stop()
+        self.disk_zam.stop()
+        self.kurtarma_zam.stop()
+        if not self._devredildi:
+            self._kurtarma_bitti()
         for w in (getattr(self, "_uretici", None), getattr(self, "_gercek", None), *self.mac_sayfalari()):
             if w is not None:
                 w.kapat()
@@ -1464,6 +1938,15 @@ class Ana(Oynatici, QMainWindow):
         e.accept()
 
 
+def yeni_klasor(ad):
+    """Projeler klasöründe bu ad için kullanılmayan bir klasör."""
+    taban = re.sub(r'[<>:"/\\|?*\x00-\x1f ]+', " ", " ".join(ad.split())).strip(" .")[:60] or "proje"
+    d, n = os.path.join(PROJELER, taban), 2
+    while os.path.exists(d):
+        d, n = os.path.join(PROJELER, f"{taban} ({n})"), n + 1
+    return d
+
+
 def acilmama_nedeni(e):
     """Proje açma hatası -> kullanıcıya Türkçe açıklama."""
     if isinstance(e, FileNotFoundError) and e.filename:
@@ -1473,9 +1956,9 @@ def acilmama_nedeni(e):
     if isinstance(e, UnicodeDecodeError):
         return C("Projedeki bir dosya UTF-8 metin değil.")
     if isinstance(e, KeyError):
-        return C("proje.json içindeki bilgi eksik ya da geçersiz: {x}", x=e)
+        return C("proje.json içindeki bilgi eksik ya da geçersiz: {neden}", neden=e)
     if isinstance(e, OSError):
-        return C("Dosya okunamadı: {ad} ({x})", ad=os.path.basename(e.filename or ""), x=e.strerror)
+        return C("Dosya okunamadı: {ad} ({neden})", ad=os.path.basename(e.filename or ""), neden=e.strerror)
     return hata(e) or type(e).__name__
 
 
@@ -1497,6 +1980,7 @@ def gorunum_ayarla(ayar):
     from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
     app = QApplication.instance()
     dil.ayarla(ayar.value("dil") or "tr")
+    dil.BIRIM = "in" if ayar.value("birim") == "in" else "mm"
     QLocale.setDefault(QLocale(QLocale.English if dil.DIL == "en" else QLocale.Turkish))      # ondalık ayırıcı
     tema.ayarla(ayar.value("tema") or "koyu")
     tema.uygula(app)
@@ -1509,22 +1993,37 @@ def gorunum_ayarla(ayar):
 
 def uygulama_kur():
     app = QApplication.instance() or QApplication(sys.argv)
-    app.setApplicationName("VEX Otonom Simülatörü")
+    app.setApplicationName(UYGULAMA)
+    if sys.platform == "win32":                                  # görev çubuğunda pythonw değil Synapse görünsün
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(UYGULAMA)
+    app.setWindowIcon(logo())
     gorunum_ayarla(QSettings("VEXSim", "OtonomSimulator"))
+    ROBOT_AD["ornek_robot"] = C("Örnek robot")
     return app
 
 
 def main():
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("proje", nargs="?", help="proje klasörü (içinde proje.json)")
+    ap.add_argument("proje", nargs="?", help="proje klasörü (içinde proje.json) ya da .synapse dosyası")
+    ap.add_argument("--sina", nargs="+", metavar=("RAPOR", "CAD"), help="kurulumu dene, sonucu rapora yaz")
     a = ap.parse_args()
     app = uygulama_kur()
-    w = app.pencere = Ana(os.path.abspath(a.proje) if a.proje else None, sayfa="kod" if a.proje else None)
+    if a.sina:
+        from uygulama.sina import calistir
+        return calistir(app, *a.sina[:2])
+    gelen = os.path.abspath(a.proje) if a.proje and a.proje.lower().endswith(paket.UZANTI) else None
+    klasor = os.path.abspath(a.proje) if a.proje and not gelen else None
+    app.pencere = None
+    sys.excepthook = lambda t, d, iz: beklenmeyen(app.pencere, t, d, iz)
+    w = app.pencere = Ana(klasor, sayfa="kod" if klasor else None)
+    if gelen:
+        QTimer.singleShot(300, lambda: app.pencere.paylasilan_ac(gelen))
     w.resize(1600, 900)
     w.showMaximized()
     del w                                                # dil değişince yerine yenisi geçer (app.pencere)
-    if not app.pencere.ayar_al("tur_goruldu", False, bool):
+    if not gelen and not app.pencere.ayar_al("tur_goruldu", False, bool):
         QTimer.singleShot(400, lambda: app.pencere.tur_baslat())
     sys.exit(app.exec())
 

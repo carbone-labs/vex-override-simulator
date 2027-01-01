@@ -10,8 +10,10 @@ import struct
 
 import numpy as np
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CACHE = os.path.join(ROOT, "work", "lod")
+from .yer import KOK, VERI
+
+HAZIR = os.path.join(KOK, "work", "lod")          # programla gelen
+CACHE = os.path.join(VERI, "onbellek") if VERI != KOK else HAZIR
 MIN_FACES = 6000          # bundan küçük mesh'e dokunma
 KEEP = 0.2                # kalan üçgen oranı (en az MIN_FACES)
 SKIP = ("field_",)         # saha mesh'leri: düz zemindeki oluklar sadeleşince kırık parçalar görünüyor
@@ -61,11 +63,13 @@ def write_stl(path, verts, faces):
 
 def lod_file(path, faces_now):
     """Sadeleştirilmiş dosyanın yolu (yoksa üretir). Üretilemiyorsa None."""
-    st = os.stat(path)
-    key = hashlib.sha1(f"{os.path.abspath(path)}|{st.st_size}|{int(st.st_mtime)}|{KEEP}|{MIN_FACES}".encode()).hexdigest()[:12]
-    out = os.path.join(CACHE, f"{os.path.splitext(os.path.basename(path))[0]}_{key}.stl")
-    if os.path.exists(out):
-        return out
+    with open(path, "rb") as f:                       # anahtar içerikten: klasör taşınınca ya da kurulunca da geçerli
+        key = hashlib.sha1(f.read() + f"|{KEEP}|{MIN_FACES}".encode()).hexdigest()[:12]
+    ad = f"{os.path.splitext(os.path.basename(path))[0]}_{key}.stl"
+    for d in (HAZIR, CACHE):
+        if os.path.exists(os.path.join(d, ad)):
+            return os.path.join(d, ad)
+    out = os.path.join(CACHE, ad)
     try:
         import fast_simplification
     except ImportError:

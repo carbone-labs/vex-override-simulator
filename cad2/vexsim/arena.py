@@ -27,7 +27,7 @@ def robot_class(name):
     if name in REGISTRY:
         return REGISTRY[name]
     from .robots import kayitli                 # kayıt penceresinden eklenen robot
-    if name not in kayitli.liste():
+    if not kayitli.var(name):
         raise ValueError(f"'{name}' adlı robot kayıtlı değil (robotlar klasöründe yok)")
     return lambda **kw: kayitli.KayitliRobot(name)
 

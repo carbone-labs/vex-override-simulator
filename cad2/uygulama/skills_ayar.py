@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from uygulama import tema
 from uygulama.dil import C, hata
+from uygulama.olcu import OlcuKutusu
 from vexsim import yukleyici as Y
 from vexsim.vexcode import gps as G
 
@@ -158,7 +159,7 @@ class GpsDialog(QDialog):
         f.setContentsMargins(0, 4, 0, 4)
         self.s = {}
         for k, ad, ek in self.ALAN:
-            s = self.s[k] = QSpinBox() if k == "port" else QDoubleSpinBox()
+            s = self.s[k] = QSpinBox() if k == "port" else OlcuKutusu() if ek == " mm" else QDoubleSpinBox()
             lo, hi = G.SINIR[k]
             if k != "port":
                 s.setDecimals(1)

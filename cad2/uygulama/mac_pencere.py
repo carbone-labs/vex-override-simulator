@@ -23,6 +23,7 @@ from vexsim import takim as T
 from vexsim.game import BLUE, NEUTRAL, RED, TOGGLES
 from vexsim.proje import Karsilasma, Proje, yerlesim_kontrol
 from vexsim.vexcode.interp import CppError
+from vexsim.yer import PROJELER, proje_adlari, ust_klasor
 
 YERLER = (("kirmizi", "sağ"), ("kirmizi", "sol"), ("mavi", "sağ"), ("mavi", "sol"))
 DUVAR = ("Sağ, alt duvar", "Sol, sol duvar", "Sağ, üst duvar", "Sol, sağ duvar")
@@ -41,16 +42,17 @@ def projeler():
     """[(ad, klasör)]: kullanıcının projeleri, sonra örnekler."""
     out = []
     for ust, ek in (("projeler", ""), ("otonom", f" ({C('örnek')})")):
-        kok = os.path.join(T.KOK, ust)
-        for d in sorted(os.listdir(kok)) if os.path.isdir(kok) else ():
+        kok = ust_klasor(ust)
+        for d in proje_adlari(ust):
             k = os.path.join(kok, d)
             try:
                 pr = Proje.ac(k)
                 if not pr.skills:                       # Skills tek robotla oynanır, maça girmez
-                    out.append((C(pr.ad) + f"  [{d}]{ek}", k))
+                    out.append((C(pr.ad) + ek, k))
             except (OSError, ValueError, KeyError):
                 continue
-    return out
+    adlar = [a for a, _ in out]
+    return [(a if adlar.count(a) == 1 else f"{a}  [{os.path.basename(k)}]", k) for a, k in out]      # klasör yalnız aynı adlı projelerde
 
 
 def kazanan_yazisi(r):
@@ -82,7 +84,7 @@ class MacPenceresi(Oynatici, QWidget):
     KAMERA_ADLARI = ("Genel", "Üstten", "Kırmızı", "Mavi")
     BASLAT, BASTAN = "Maçı başlat", "Seçilen maçı baştan başlat"
     ILK_SEKME = "Kadro"
-    TEST_YAZISI = "Dört robota da başlangıç hatası (±1 cm, ±1°) verip seçili maçı 100 kez oynatır."
+    TEST_YAZISI = "Seçili maçı 100 kez oynatır; her seferinde robotların yeri, pil, motor, zemin, yön sensörü ve parça yerleri biraz değişir."
     TEST_SUTUN = ("Deneme", "Kazanan", "Puan", "AWP")
 
     def __init__(self, ana, robotlar, adlar):
@@ -174,6 +176,7 @@ class MacPenceresi(Oynatici, QWidget):
             h.addWidget(b)
         v.addWidget(w)
         self.akis = ZamanAkisi()
+        self.akis.sure = float(self.SURE)
         v.addWidget(self.akis, 1)
         sol.addWidget(alt)
         sol.setStretchFactor(0, 1)
@@ -247,6 +250,7 @@ class MacPenceresi(Oynatici, QWidget):
             c = self.c_proje[al] = QComboBox()
             c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             c.setMinimumContentsLength(16)
+            c.currentIndexChanged.connect(self._plan_guncelle)
             kv.addWidget(c)
             b = QPushButton(C("Klasör seç..."))
             b.clicked.connect(lambda _, al=al: self._klasor_sec(al))
@@ -269,6 +273,7 @@ class MacPenceresi(Oynatici, QWidget):
         self.secim.addWidget(p1)
         self.secim.addWidget(p2)
         self.b_projeyle.setChecked(True)
+        self.b_takimla.toggled.connect(self._plan_guncelle)
         v.addWidget(self.secim)
         self.b_basla = QPushButton(C(self.BASLAT))
         self.b_basla.setProperty("ana", "1")
@@ -381,8 +386,18 @@ class MacPenceresi(Oynatici, QWidget):
                     c.setItemData(c.count() - 1, QColor(tema.SOLUK), Qt.ForegroundRole)
             c.setCurrentIndex(max(0, c.findData(eski)) if eski else 0)
 
+    def _plan_guncelle(self, *_):
+        """Maç kurulmadan önce planda seçili projelerin başlangıç yerleri görünür."""
+        if self.mac is not None or not hasattr(self, "saha"):
+            return
+        from uygulama import plan
+        k, m = (plan.ornek_oku(self.c_proje[al].currentData() or "") for al in ("kirmizi", "mavi"))
+        self.saha.bos_robotlar = [] if self.b_takimla.isChecked() else [*k, *plan.karsi(m)]
+        self.saha.bos_adlar = self.adlar
+        self.saha.update()
+
     def _klasor_sec(self, al):
-        d = QFileDialog.getExistingDirectory(self, C("Proje klasörü (içinde proje.json olan)"), T.KOK)
+        d = QFileDialog.getExistingDirectory(self, C("Proje klasörü (içinde proje.json olan)"), PROJELER)
         if not d:
             return
         try:
@@ -448,7 +463,7 @@ class MacPenceresi(Oynatici, QWidget):
         self._kos_kapat()
         self.izleyici = self.bak_t = self.sabit = None
         try:
-            imza = [(u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"], u.get("gps")) for u in K.kadro], K.sure, K.awp, getattr(getattr(K, "pr", None), "veri", {}).get("yukleyiciler")
+            imza = [(u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"], u.get("gps"), u.get("sensorler")) for u in K.kadro], K.sure, K.awp, getattr(getattr(K, "pr", None), "veri", {}).get("yukleyiciler")
             if imza != self.imza:
                 self.sonuc.setText(C(self.KURULUYOR))
                 self.repaint()
@@ -458,7 +473,7 @@ class MacPenceresi(Oynatici, QWidget):
                 self.imza = imza
             self.mac.reset(starts or K.baslangiclar())
             uyari = yerlesim_kontrol(self.mac)
-            self.mac.reset(starts or K.baslangiclar())
+            self.mac.reset(starts or K.baslangiclar(), isci.cek(deneme_no, len(K.kadro)))
             self.kos = K.kosucu(self.mac)
         except CppError as e:
             u = K.kadro[e.robot or 0]

@@ -7,14 +7,14 @@ import math
 
 import mujoco
 import numpy as np
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from uygulama import tema
 from uygulama.dil import C, sayi
 
-KAMERALAR = {"Genel": (4.95, 0.0, -55.0), "Üstten": (5.0, 0.0, -89.0), "Kırmızı taraf": (4.4, 45.0, -38.0), "Mavi taraf": (4.4, 225.0, -38.0)}
+KAMERALAR = {"Genel": (4.95, 90.0, -55.0), "Üstten": (5.0, 90.0, -89.0), "Kırmızı taraf": (4.4, 45.0, -38.0), "Mavi taraf": (4.4, 225.0, -38.0)}
 
 
 class Cizici:
@@ -84,6 +84,7 @@ class SahaView(QWidget):
         self.uyarilar = []
         self.son_olay = None          # (yazı, metin, renk): sahanın altındaki olay şeridi
         self.adlar_acik = True
+        self.bos_robotlar, self.bos_adlar = (), {}      # maç kurulmadan plandaki robotlar (proje.json kayıtları)
         self.gecmis = None            # geri sarılan kare: (qpos, [robot pozu]); None = canlı
         self._gdata = None
         self.etiketler = None         # fonksiyon -> [(dünya konumu, yazı, renk)]; robotların üstündeki adlar
@@ -164,6 +165,10 @@ class SahaView(QWidget):
     def paintEvent(self, e):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor("#111"))
+        if self.mac is None:                          # henüz maç yok: siyah ekran yerine sahanın planı
+            from uygulama import plan
+            p.fillRect(self.rect(), QColor(tema.ARKA))
+            plan.ciz(p, QRectF(self.rect()).adjusted(0, 26, 0, 0), self.bos_robotlar, adlar=self.bos_adlar)
         if self.img is not None:
             p.setRenderHint(QPainter.SmoothPixmapTransform)
             p.drawImage(self.rect(), self.img)
@@ -182,7 +187,7 @@ class SahaView(QWidget):
                 kutu(q[0] - fm.horizontalAdvance(yazi) / 2 - 8, q[1] - 18, yazi, renk)
         y = 10
         if self.ust_yazi:
-            kutu(10, y, self.ust_yazi, "#c0101419")
+            kutu(10, y, self.ust_yazi, "#c0101419" if self.mac is not None else tema.PANEL, "#ffffff" if self.mac is not None else tema.YAZI)
             y += 27
         if self.yerlesim:
             kutu(10, y, C("Yerleşim: robotu sürükle = taşı, üstünde tekerlek = döndür (Shift: 1°)"), tema.SARI, "#0c0f14")

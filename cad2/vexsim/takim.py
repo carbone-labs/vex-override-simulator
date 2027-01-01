@@ -9,8 +9,9 @@ import json
 import os
 import re
 
-KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KLASOR = os.path.join(KOK, "takimlar")
+from .yer import VERI, proje_adlari, proje_yolu, ust_klasor
+
+KLASOR = os.path.join(VERI, "takimlar")
 PROJE_YERLERI = ("projeler", "otonom")
 TARAFLAR = ("sağ", "sol")
 SURUM = 1
@@ -66,7 +67,7 @@ class Takim:
         if not b:
             raise ValueError(f"{self.no}: {taraf} taraf için otonom seçilmemiş. Takımlar penceresinden bir otonom seçin.")
         try:
-            pr = Proje.ac(os.path.join(KOK, b["proje"]))
+            pr = Proje.ac(proje_yolu(b["proje"]))
             i = int(b["sira"])
             r = pr.robotlar[i] if i >= 0 else None
             robot, yan = r["robot"], r["taraf"]
@@ -137,8 +138,8 @@ def otonom_adaylari(robotlar, taraf):
     """projeler/ ve otonom/ altındaki projelerde robotu bu listede ve tarafı uyan otonomlar: [(etiket, {proje, sira})]"""
     out = []
     for yer in PROJE_YERLERI:
-        kok = os.path.join(KOK, yer)
-        for d in sorted(os.listdir(kok)) if os.path.isdir(kok) else ():
+        kok = ust_klasor(yer)
+        for d in proje_adlari(yer):
             try:
                 with open(os.path.join(kok, d, "proje.json"), encoding="utf8") as f:
                     v = json.load(f)

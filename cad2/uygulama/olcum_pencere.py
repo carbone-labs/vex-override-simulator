@@ -76,7 +76,11 @@ class OlcumDialog(QDialog):
         self.b_kaydet.clicked.connect(self._kaydet)
         kapat = QPushButton(C("Vazgeç"))
         kapat.clicked.connect(self.reject)
+        self.b_video = QPushButton(C("Videodan ölç..."))
+        self.b_video.setToolTip(C("Çektiğiniz videoda başlangıç ve bitiş karesini işaretleyin, süreyi program hesaplasın."))
+        self.b_video.clicked.connect(lambda: self._video())
         h.addWidget(self.b_sil)
+        h.addWidget(self.b_video)
         h.addStretch()
         for b in (self.b_ayar, self.b_kaydet, kapat):
             h.addWidget(b)
@@ -161,6 +165,13 @@ class OlcumDialog(QDialog):
         else:
             self.hesap, (self.ayar, self.sonuc) = self.istek, r
             self._bak()
+
+    def _video(self):
+        from uygulama.video_olcum import VideoOlcum
+        d = VideoOlcum(self, [(k, C(t)) for k, t, *_ in ALAN if k != "kutle" and self.s[k].isVisibleTo(self)])
+        if d.exec():
+            for k, x in d.sonuc.items():
+                self.s[k].setValue(x)
 
     def _ayarla(self):
         self.istek = self.olcu()

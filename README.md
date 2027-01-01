@@ -1,6 +1,6 @@
-# VEX Otonom Simülatörü
+# <img src="cad2/uygulama/gorsel/logo.svg" width="40" alt=""> Synapse
 
-VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode kodunuzu yazarsınız, robotunuz gerçek fizikle sahada oynar; puan, AWP ve cezalar kılavuz v2.1'e göre hesaplanır.
+VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. Bağımsız bir projedir, VEX Robotics ile bağlantısı yoktur. VEXcode kodunuzu yazarsınız, robotunuz fizik simülasyonunda sahada oynar; puan, AWP ve cezalar kılavuz v2.1'e göre hesaplanır.
 
 [![İki robotun otonomu oynarken kod ve zaman akışı](cad2/belgeler/tanitim/kod.gif)](cad2/belgeler/tanitim/tanitim.mp4)
 
@@ -9,17 +9,21 @@ VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode 
 ## Neler yapıyor
 
 - **Kod çalıştırma:** VEXcode C++ ve Python. Çalışan satır işaretlenir, kod değişince maç baştan oynar, hatalar satırıyla ve Türkçe gösterilir.
-- **Gerçek fizik:** Motor, teker sürtünmesi, çarpışma ve devrilme (MuJoCo). Kod sahadaki yerini bilmez, gerçek robottaki gibi yalnız sensörlerini okur.
+- **Fizik:** Motor, teker sürtünmesi, çarpışma ve devrilme (MuJoCo). Kıskacın pin'i tutması bir kuraldır; sonuçlar gerçek bir robotla henüz karşılaştırılmadı. Kod sahadaki yerini bilmez, gerçek robottaki gibi yalnız sensörlerini okur.
 - **Görev etiketleri:** Zaman akışındaki her görev, onu yapan kod satırlarıyla aynı numarayı taşır. Göreve tıklayınca maç o ana sarılır.
-- **100 deneme testi:** Başlangıç hatası ekleyip (±1 cm, ±1°) AWP yüzdesini ve başarısızlık nedenlerini verir.
-- **Robot ekleme:** STEP ya da STL dosyasından teker, kaldırma (tek kol, 4 bar, DR4B, asansör) ve kıskaç tanımlama.
-- **Skills otonomu:** 60 saniye, tek robot, Skills sahası ve puanlaması. Kendi sayfasında oynatılır. Hazır örnekler: `skills_axon` (68 puan), `skills_assembly2` (48 puan). Kırmızı yükleyiciler, GPS sensörü ve otomatik kod üretme isteğe bağlıdır.
-- **AWP kodu üretme:** Sağ ve sol robot için plan arar, ayarlar, kodunu yazar.
+- **100 deneme testi:** Her denemede robotun yeri (±1 cm, ±1°), pil, motor gücü, zemin sürtünmesi, yön sensörü ve parça yerleri biraz değişir; AWP yüzdesi ve başarısızlık nedenleri verilir. Farkların büyüklüğü tahmindir, robotta ölçülmedi.
+- **Robot ekleme:** STEP ya da STL dosyasından teker, kaldırma (tek kol, 4 bar, DR4B, asansör) ve kıskaç tanımlama. CAD yoksa cetvel ölçülerinden basit robot kurma.
+- **Skills otonomu:** 60 saniye, tek robot, Skills sahası ve puanlaması. Kendi sayfasında oynatılır. Hazır örnek: `skills_assembly2` (48 puan). Kırmızı yükleyiciler, GPS sensörü ve otomatik kod üretme isteğe bağlıdır.
+- **Otonom üretme:** Sağ ve sol robot için AWP planı arar ya da sahaya çizdiğiniz yolu koda çevirir. Başlangıç yerini ve görev şartlarını siz seçebilirsiniz; ortağınızın hazır kodu sabit kalabilir. Planlar aynı sayfada 2B oynatılır. Başarı %90'ın altındaysa hız ve dönüşlere ince ayar yapar, neyi değiştirdiğini yazar.
+- **Koşu karşılaştırma:** Kodun eski halleri saklanır; iki hal yan yana oynar, hangi işin nerede kaybedildiği ve kod farkı görünür.
+- **Sensörler:** Mesafe, renk, dönüş, çizgi sensörü ve düğme robotun resminde yerleştirilir, kodda gerçekten ölçer.
 - **2'ye 2 maç:** Dört robot aynı sahada canlı; puan, 12 puanlık otonom bonusu, kazanma yüzdesi.
 - **Takımlar:** Numara, okul, robotlar, otonomlar ve maç geçmişi. Kayıtlar yalnız kendi bilgisayarınızda durur.
 - **Gerçek maçlar:** Takımların ve etkinliklerin resmî sonuçları VEX Events'ten, kendi erişim anahtarınızla.
 - **Video:** Saha ve kod yan yana, mp4.
-- **Dil ve tema:** Türkçe ve İngilizce, koyu ve açık.
+- **Paylaşım:** Proje, kod ve robot tek `.synapse` dosyasında.
+- **Yerleşim föyü:** Robotun köşeye uzaklığını gösteren, yazdırılabilir A4 PDF.
+- **Dil, tema, birim:** Türkçe ve İngilizce, koyu ve açık, milimetre ve inç.
 
 ## Ekranlar
 
@@ -33,9 +37,9 @@ VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. VEXcode 
 
 **Skills:** tek robot, 60 saniye; puan çeyrek çeyrek dökülür.
 
-![Skills sayfası, AXON 68 puan](cad2/belgeler/ekran/skills.png)
+![Skills sayfası](cad2/belgeler/ekran/skills.png)
 
-**Otonom üretici:** planlar, seçili planın akışı ve iki robotun kodu.
+**Otonom üretici:** solda planlar, ortada seçili planın 2B oynatması, sağda özeti ve kodu.
 
 ![Otonom üretici](cad2/belgeler/ekran/uret.png)
 
@@ -97,10 +101,11 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 
 - Sonuçlar gerçek robotla karşılaştırılarak ayarlanmadı. Lastik sürtünmesi ve bazı kütleler varsayımdır; gerçek robotta mesafeleri yeniden deneyin.
 - Yalnız otonom var (15 saniye maç, 60 saniye Skills), sürücü dönemi yok.
-- C++ kodu gerçek VEX derleyicisiyle değil, uygulamanın yorumlayıcısıyla çalışır. İşaretçi, sınıf ve `thread` desteklenmez.
+- C++ kodu gerçek VEX derleyicisiyle değil, uygulamanın yorumlayıcısıyla çalışır. Sayı işaretçisi, şablon ve PROS kütüphaneleri desteklenmez.
 - Otonom üretici rakip ittifakı hesaba katmaz ve 7 yarım / 3 goal eşiğine ulaşamaz.
 - İngilizce arayüzde hazır kodların yorumları ve dışa aktarılan videonun içindeki yazılar Türkçe kalır.
-- Kurulum paketi (.exe) henüz yok.
+- Kurulum dosyası imzalı değildir; Windows ilk açılışta uyarır.
+- AXON robotunun modeli dağıtılmaz. Ona ait örnekler ve kodlar modeli olmayan bilgisayarda listede görünmez; yerine ölçülerden kurulmuş bir örnek robot gelir.
 
 ## Yol haritası
 
@@ -112,7 +117,14 @@ Sonraki açılışlarda yalnız `Simulator.bat` dosyasına çift tıklayın.
 - [x] 60 saniyelik Skills otonomu
 - [x] Skills: yükleyiciler, GPS, otomatik kod üretme
 - [x] Gerçek robot ölçümleriyle ayar (kütle ve süreler)
-- [ ] Ölçüm videosunda kare işaretleme
+- [x] Ölçüm videosunda kare işaretleme
 - [x] Takımların gerçek maç istatistikleri (VEX Events)
-- [ ] Hesap ve paylaşım
+- [x] Dosyayla paylaşım ve yerleşim föyü
+- [x] Yol çizerek otonom, CAD'siz robot, gerçek sensörler, koşu karşılaştırma, inç
+- [x] Üreticide başlangıç seçme, görev şartı, sabit ortak ve 2B oynatma
+- [x] Kurulum paketi ve indirme sitesi
 - [ ] FRC desteği
+
+## Haklar
+
+Bütün hakları saklıdır. Uygulamayı indirip kullanabilirsiniz; kodu ya da modelleri başka yerde yayımlamak için izin isteyin. VEX ve VEX V5 sahiplerinin markalarıdır.

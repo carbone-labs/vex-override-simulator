@@ -11,8 +11,9 @@ KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if KOK not in sys.path:
     sys.path.insert(0, KOK)
 
-JITTER = (0.01, math.radians(1.0))          # başlangıç yerleştirme hatası: ±1 cm, ±1°
-KAMERA = dict(lookat=(-0.75, -0.40, 0.0), distance=3.6, azimuth=0.0, elevation=-60.0)   # kırmızı sürücü kutusundan
+from vexsim.sartlar import JITTER, cek      # noqa: E402
+
+KAMERA = dict(lookat=(-0.40, -0.75, 0.0), distance=3.6, azimuth=90.0, elevation=-60.0)   # planla aynı yön: alt duvar altta
 
 _cache = {}
 ANAHTAR = ("OTURMADI", "İHLAL", "DEVRİLDİ", "HATASI", "duvara")       # başarısızlığı açıklayan olaylar
@@ -54,7 +55,7 @@ def deneme(klasor, veri, kaynaklar, tohumlar):
     from vexsim.robots.kayitli import surum
     pr = _proje(klasor, veri)
     anahtar = (tuple((r["robot"], surum(r["robot"])) for r in pr.robotlar), tuple(bool(r.get("on_yukleme")) for r in pr.robotlar), pr.sure, pr.awp, pr.skills,
-               json.dumps([pr.veri.get("yukleyiciler"), [r.get("gps") for r in pr.robotlar]], sort_keys=True))
+               json.dumps([pr.veri.get("yukleyiciler"), [[r.get("gps"), r.get("sensorler")] for r in pr.robotlar]], sort_keys=True))
     mac = _cache.get(anahtar)
     if mac is None:
         _cache.clear()
@@ -65,7 +66,7 @@ def deneme(klasor, veri, kaynaklar, tohumlar):
     for t in tohumlar:
         rng = np.random.default_rng(t)
         starts = pr.baslangiclar(None if t == 0 else JITTER, rng, duvar)
-        mac.reset(starts)
+        mac.reset(starts, cek(t, len(starts)))
         try:
             R = pr.kosucu(mac, kaynaklar)
             res = skills_kos(R) if mac.skills else R.run()
@@ -85,7 +86,7 @@ def mac_deneme(kadro, sure, awp, tohumlar):
     from vexsim.proje import Karsilasma
     from vexsim.robots.kayitli import surum
     K = Karsilasma(kadro, sure, awp)
-    anahtar = ("mac", tuple((u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"], json.dumps(u.get("gps"), sort_keys=True)) for u in kadro), sure, awp)
+    anahtar = ("mac", tuple((u["robot"], surum(u["robot"]), u["on_yukleme"], u["ittifak"], json.dumps([u.get("gps"), u.get("sensorler")], sort_keys=True)) for u in kadro), sure, awp)
     mac = _cache.get(anahtar)
     if mac is None:
         _cache.clear()
@@ -95,7 +96,7 @@ def mac_deneme(kadro, sure, awp, tohumlar):
     out = []
     for t in tohumlar:
         starts = K.baslangiclar(None if t == 0 else JITTER, np.random.default_rng(t), duvar)
-        mac.reset(starts)
+        mac.reset(starts, cek(t, len(starts)))
         R = K.kosucu(mac)                    # derleme hatası çağırana yükselir
         r = R.run()
         R.kapat()
@@ -122,7 +123,7 @@ def ozet(sonuclar):
                 nedenler=nedenler.most_common())
 
 
-def video(klasor, veri, kaynaklar, yol, starts=None, fps=30):
+def video(klasor, veri, kaynaklar, yol, starts=None, tohum=None, fps=30):
     """Saha + kod paneli videosu (mp4). Dönen: maç sonucu."""
     import imageio_ffmpeg
     import mujoco
@@ -131,7 +132,7 @@ def video(klasor, veri, kaynaklar, yol, starts=None, fps=30):
     pr = _proje(klasor, veri)
     mac = pr.mac(visual=True)
     if starts:
-        mac.reset(starts)
+        mac.reset(starts, cek(tohum, len(starts)))
     R = pr.kosucu(mac, kaynaklar)
     W, H = 960, 720
     ren = mujoco.Renderer(mac.model, H, W)
@@ -198,3 +199,43 @@ def durum_yazisi(mac):
     if mac.result:
         s += "  |  " + ("AWP KAZANILDI" if mac.result["awp"] else "AWP YOK: " + "; ".join(mac.result["neden"]))
     return s
+
+
+def kosu_kaydi(klasor, veri, kaynaklar, tohum=None):
+    """Koşu karşılaştırması için hatasız tek koşu. -> dict(t=[..], poz=[[(x, y, yön) robot başına]], puan=[..], gorevler=[[Gorev]], sonuc, ayak {robot: kutu}, hata,
+    parca=[dict(ilk=(x, y) ya da None, tur, renk, T=[(t, x, y)])] yerinden oynayanlar, toggle=[(t, ad)]). tohum: 100 denemedeki o denemenin aynısı"""
+    from uygulama import plan
+    from uygulama.akis import Izleyici
+    pr = _proje(klasor, veri)
+    mac = pr.mac(visual=False)
+    for i, r in enumerate(pr.robotlar):
+        plan.ayak_izi(mac, i, r["robot"])
+    if tohum is not None:
+        mac.reset(pr.baslangiclar(JITTER, np.random.default_rng(tohum), [mac.duvar_ekseni(i) for i in range(len(pr.robotlar))]), cek(tohum, len(pr.robotlar)))
+    kos = pr.kosucu(mac, kaynaklar)
+    iz = Izleyici(mac, kos, kaynaklar)
+    yer = lambda it: tuple(map(float, mac.data.qpos[it["q"]:it["q"] + 2]))
+    PR = [dict(ilk=yer(it), tur=it["kind"], renk=(it.get("halves") or ["Y"])[0], T=[(0.0, *yer(it))]) for it in mac.items]
+    TG = []
+    T, P, S = [0.0], [[(*map(float, r.pose()[0][:2]), float(r.pose()[1])) for r in mac.robots]], [mac.points()]
+    try:
+        while not kos.over:
+            kos.tick()
+            iz.adim()
+            if mac.t - T[-1] >= .05 - 1e-6:
+                T.append(float(mac.t))
+                P.append([(*map(float, r.pose()[0][:2]), float(r.pose()[1])) for r in mac.robots])
+                S.append(int(mac.points()))
+                for it, q in zip(mac.items, PR):
+                    x, y = yer(it)
+                    if math.hypot(x - q["T"][-1][1], y - q["T"][-1][2]) > .01:
+                        q["T"].append((float(mac.t), x, y))
+        G = [iz.gorevler(i) for i in range(len(mac.robots))]
+    finally:
+        kos.kapat()
+    r = mac.result
+    for e in mac.events:
+        if " toggle KIRMIZI konuma oturdu" in e[1]:
+            TG.append((float(e[0]), e[1].split(" ")[0]))
+    return dict(parca=[q for q in PR if len(q["T"]) > 1], toggle=TG, t=T, poz=P, puan=S, gorevler=G, sonuc=dict(puan=int(r["puan"]), awp=bool(r.get("awp")), neden=list(r.get("neden") or [])), ayak=dict(plan.AYAK),
+                hata=[p.error for p in kos.progs if p and p.error])

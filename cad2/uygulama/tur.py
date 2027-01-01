@@ -9,7 +9,7 @@ from uygulama.dil import C
 # (sayfa, hedef, başlık, metin)
 ADIMLAR = (
     ("ana", lambda a: a.menu["ana"].parentWidget(), "Her şey bu menüde", "Sekiz bölüm var: ana sayfa, kod, maç, Skills, otonom üretici, robotlar, takımlar ve gerçek maçlar. Kılavuz ve ayarlar altta."),
-    ("kod", lambda a: a.saha, "Saha", "Robotlar kodunu burada gerçek fizikle oynar. Sol sürükle döndürür, tekerlek yakınlaştırır."),
+    ("kod", lambda a: a.saha, "Saha", "Robotlar kodunu burada fizik simülasyonunda oynar. Sol sürükle döndürür, tekerlek yakınlaştırır."),
     ("kod", lambda a: a.kod_alani, "Kod", "Her robotun kodu ayrı panelde. Çalışan satır sarı yanar. Bir sayıyı değiştirip durursan maç baştan oynar."),
     ("kod", lambda a: a.alt_yigin, "Zaman akışı", "Her blok bir görev. Koddaki etiket aynı numarayı taşır: bloğa tıkla, o görevin satırları işaretlensin. Zamana tıklarsan maç o ana sarılır."),
     ("kod", lambda a: a.skor, "Skor ve AWP", "Puan, süre ve AWP için eksik kalanlar. AWP alınamazsa nedeni burada yazar."),

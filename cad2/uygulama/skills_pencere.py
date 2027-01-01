@@ -14,9 +14,9 @@ from uygulama.dil import C, hata, sayi
 from uygulama.mac_pencere import MacPenceresi
 from uygulama.skills_ayar import YukleyiciDialog
 from uygulama.skor import yaz
-from vexsim import takim as T
 from vexsim.game import ORTA_PUAN, WEDGE
 from vexsim.proje import Karsilasma, Proje
+from vexsim.yer import PROJELER, ornek_mi, proje_adlari, ust_klasor
 
 CEYREKLER = (("left", 1), ("bottom", 1), ("top", -1), ("right", -1))
 
@@ -42,8 +42,8 @@ def skills_projeleri():
     """[(ad, klasör)]: kullanıcının Skills projeleri, sonra örnekler."""
     out = []
     for ust, ek in (("projeler", ""), ("otonom", f" ({C('örnek')})")):
-        kok = os.path.join(T.KOK, ust)
-        for d in sorted(os.listdir(kok)) if os.path.isdir(kok) else ():
+        kok = ust_klasor(ust)
+        for d in proje_adlari(ust):
             try:
                 pr = Proje.ac(os.path.join(kok, d))
                 if pr.skills:
@@ -60,7 +60,7 @@ class SkillsPenceresi(MacPenceresi):
     KURULAMADI = "Skills başlatılamadı"
     BASLAT, BASTAN = "Skills'i başlat", "Baştan başlat"
     ILK_SEKME = "Koşu"
-    TEST_YAZISI = "Robota başlangıç hatası (±1 cm, ±1°) verip seçili projeyi 100 kez oynatır."
+    TEST_YAZISI = "Seçili projeyi 100 kez oynatır; her seferinde robotun yeri, pil, motor, zemin, yön sensörü ve parça yerleri biraz değişir."
     TEST_SUTUN = ("Deneme", "Neden", "Puan", "Orta alan")
 
     # ------------------------------------------------------------------ arayüz
@@ -158,7 +158,7 @@ class SkillsPenceresi(MacPenceresi):
         self._yuk_ozeti()
 
     def _klasor_sec(self, _=None):
-        d = QFileDialog.getExistingDirectory(self, C("Proje klasörü (içinde proje.json olan)"), T.KOK)
+        d = QFileDialog.getExistingDirectory(self, C("Proje klasörü (içinde proje.json olan)"), PROJELER)
         if not d:
             return
         try:
@@ -187,7 +187,10 @@ class SkillsPenceresi(MacPenceresi):
     def _yuk_ozeti(self, _=None):
         """Seçili projenin yükleyici listesinin kısa özeti."""
         try:
-            y = Proje.ac(self.c_pr.currentData()).veri.get("yukleyiciler") or {}
+            pr = Proje.ac(self.c_pr.currentData())
+            self.saha.bos_robotlar, self.saha.bos_adlar = pr.robotlar, self.adlar
+            self.saha.update()
+            y = pr.veri.get("yukleyiciler") or {}
             a, b = len(y.get("alt") or []), len(y.get("ust") or [])
         except (OSError, ValueError, KeyError, TypeError):
             a = b = 0
@@ -212,9 +215,9 @@ class SkillsPenceresi(MacPenceresi):
             pr.veri.pop("yukleyiciler", None)
         else:
             pr.veri["yukleyiciler"] = y
-        if os.path.normcase(os.path.abspath(k)).startswith(os.path.normcase(os.path.join(T.KOK, "otonom"))):
+        if ornek_mi(k):
             QMessageBox.information(self, C("Örnek proje"), C("Örnek projeler değiştirilmez. Değişiklikleri yeni bir klasöre kaydedin."))
-            kok = os.path.join(T.KOK, "projeler")
+            kok = PROJELER
             os.makedirs(kok, exist_ok=True)
             yeni = QFileDialog.getExistingDirectory(self, C("Projeyi kaydetmek için boş bir klasör seçin"), kok)
             if not yeni:

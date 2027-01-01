@@ -18,7 +18,7 @@ from vex3d.model import CLAW, Config3D
 from vexsim import yukleyici as Y
 from vexsim.game import COLOR, CUP_HALF, ORTA_IC, ORTA_PUAN, PIN_BOT, PIN_TOP, TG_SIDE, WALL_FACE, WEDGE, _layout, _stacks
 
-from . import kod, plan
+from . import incelt, kod, plan
 
 _layout = functools.lru_cache(None)(_layout)
 
@@ -406,7 +406,9 @@ class _D:
 
 
 class Arama:
-    def __init__(self, p, on_yukleme, bildir=lambda x: None):
+    def __init__(self, p, on_yukleme, bildir=lambda x: None, sart=None):
+        self.sart = sart or {}
+        self.yasak = {tuple(x) for x in self.sart.get("dokunma") or ()}
         self.p = p = uyarla(p)
         self.on, self.bildir = bool(on_yukleme and p.al), bildir
         self._har, self._gec, self._son = {}, {}, {}
@@ -423,6 +425,7 @@ class Arama:
                 self._har[k] = self._har[(itilen, False)]
                 return self._har[k]
             self._har[k] = SkillsHarita(self.p, itilen, tasi)
+            self._har[k].istenen = (self.sart.get("bas") or [None])[0]
         return self._har[k]
 
     def gecis(self, itilen, tasi, a, b, a_it):
@@ -472,11 +475,11 @@ class Arama:
         """Bir durumdan yapılabilecek bütün görevler."""
         out, G, p = [], dict(s.goller), self.p
         for t in DUVAR:
-            if t not in s.tg and (r := self.ekle(s, ("tg", t))):
+            if t not in s.tg and ("tg", t) not in self.yasak and (r := self.ekle(s, ("tg", t))):
                 out.append(self._yeni(s, r, ("tg", t), tg=s.tg | {t}))
         if not p.al:
             return out
-        bos_ = [g for g in GOAL_H if g not in G]
+        bos_ = [g for g in GOAL_H if g not in G and ("goal", g) not in self.yasak]
         if s.elde:
             for g in bos_:
                 if r := self.ekle(s, ("pin", g), ek=0 if s.is_ else .1):
@@ -497,7 +500,7 @@ class Arama:
             for g in bos_:
                 if r2 := self.ekle(ara, ("pin", g), ek=.5):
                     out.append(self._yeni(ara, r2, ("pin", g), derin=s.derin + 1, goller=self._koyuldu(s, g, [self.pinY[n]], False)))
-        yy = [(("al", y), self.H().yigin[y]["halves"], None) for y in self.H(s.itilen).Y if y not in s.kul]
+        yy = [(("al", y), self.H().yigin[y]["halves"], None) for y in self.H(s.itilen).Y if y not in s.kul and ("al", y) not in self.yasak]
         yy += self._yukler(s)
         for al, yarim, yuk in yy:
             pin = al[0] == "yuk" and al[2] == "pin"
@@ -606,6 +609,10 @@ class Arama:
         """-> [plan] tahmini puanı en yüksek önce. plan: dict(puan, sure, isler=[...], yuk, ozet)"""
         ilk = _D(T=np.zeros(1), goller=(), tg=frozenset(), kul=frozenset(), itilen=(), yuk=(("alt", ()), ("ust", ())), elde=["Y"] if self.on else None, geri=None, is_=None, derin=0, cik_it=())
         isin, biten = [ilk], {}
+        ister = {ad for t, ad in self.sart.get("mutlaka") or () if t == "al"}
+
+        def eksik(n):
+            return plan.eksik_isler(self.sart, {g for g, _ in n.goller}, n.tg, n.kul)
         for d in range(16):
             yeni = {}
             for j, s in enumerate(isin):
@@ -620,17 +627,17 @@ class Arama:
 
             def deger(n):
                 gerek = {WEDGE[g] for g, L in n.goller if g != "center" and any("Y" in x for x in L)}
-                return puan(n.goller, n.tg | gerek, True) - PUAN_SN * (float(n.T.min()) + TG_SN * len(gerek - n.tg))
+                return -12 * eksik(n) + puan(n.goller, n.tg | gerek, True) - PUAN_SN * (float(n.T.min()) + TG_SN * len(gerek - n.tg))
             isin = sorted(yeni.values(), key=deger, reverse=True)[:GENISLIK]
-            for n in sorted(isin, key=lambda n: (-puan(n.goller, n.tg, True), n.T.min()))[:30]:
-                k = (n.goller, n.tg)
+            for n in sorted(isin, key=lambda n: (eksik(n), -puan(n.goller, n.tg, True), n.T.min()))[:30]:
+                k = (n.goller, n.tg, n.kul & ister)
                 if k in biten and biten[k][1] <= n.T.min():
                     continue
                 o = self.orta(n)
                 orta = o is not None and o[0] < SON
                 biten[k] = (puan(n.goller, n.tg, orta), o[0] if orta else float(n.T.min()), n, o if orta else None)
         gerekli = lambda n: n.tg <= {WEDGE[g] for g, L in n.goller if g != "center" and any("Y" in x for x in L)}
-        L = sorted((b for b in biten.values() if b[0] > 0 and gerekli(b[2])), key=lambda b: (-b[0], b[1]))
+        L = sorted((b for b in biten.values() if b[0] > 0 and gerekli(b[2]) and not eksik(b[2])), key=lambda b: (-b[0], b[1]))
         return [self._plan(*b) for b in L[:en_cok]]
 
     def _plan(self, pu, sure, n, o):
@@ -849,19 +856,43 @@ def ozet_yazi(pl):
     return ", ".join(out)
 
 
-def ara_isi(robot, yuk, profil):
-    L = Arama(profil, yuk).ara()
+def ara_isi(robot, yuk, profil, sart=None):
+    b = ((sart or {}).get("bas") or [None])[0]
+    if b is not None:
+        neden = SkillsHarita(uyarla(profil)).bas_dene(b)[1]
+        if neden:
+            return [], f"{kod.ROBOT_AD.get(robot, robot)} seçilen yerde başlayamaz: {neden}"
+    L = Arama(profil, yuk, sart=sart).ara()
+    if sart and (not L or L[0]["puan"] <= 0):
+        return [], "Seçtiğin başlangıç ve görev şartlarına uyan bir plan yok. Şartlardan birini kaldırıp yeniden dene."
     if not L or L[0]["puan"] <= 0:
         return [], "Puan getiren bir Skills planı bulunamadı"
     return L, f"{len(L)} plan bulundu, tahmini en çok {L[0]['puan']} puan"
 
 
+# Ölçüm (AXON, 68 puanlık plan, şart farklı 12 deneme): ayarsız ortalama 32, yönü sensörle tutunca 42, bu ayarla 50 puan.
+AYAR = dict(hiz=88, don_esik=.4)
+
+
 def ogret(robot, yuk, profil, pl, dil="cpp", tur=4):
+    """Önce dayanıklı ayarla; plan bu hızla 60 saniyeye sığmaz ve puan kaybederse tam hızla da dene, puanı yüksek olanı al."""
+    r = _ogret(robot, yuk, profil, pl, dil, tur, AYAR)
+    if r["puan"] < pl["puan"] - 8:
+        h = _ogret(robot, yuk, profil, pl, dil, tur, {})
+        if h["puan"] > r["puan"]:
+            return h
+    return r
+
+
+def _ogret(robot, yuk, profil, pl, dil, tur, ayar):
     """Planı sürerek sabitleri bul, kodu yaz ve kodu 60 saniyelik koşuda dene. -> dict(kaynak={0}, puan, son, hata, neden, olay)"""
     from vexsim.vexcode.interp import Runner
     M = mac_al(robot, yuk, pl["yuk"])
     profil = uyarla(profil)
-    AD_, bas, duz, en, L = adimlar(profil, pl), [pl["bas"]], None, None, []
+    AD_, bas, duz, en, L = incelt.uygula(adimlar(profil, pl), ayar), [pl["bas"]], None, None, []
+    for a in AD_:
+        if a["tur"] == "sur":
+            a["tut"] = True                                    # düz giderken yönü sensörle tut (sensörü olan robotta)
     for t in range(tur):
         M.reset(bas)
         o = kod.Ogretmen(M, 0, profil, AD_, duz)
@@ -899,7 +930,7 @@ def ogret(robot, yuk, profil, pl, dil="cpp", tur=4):
 
 def dene(robot, yuk, pl, kaynak, dil, tohumlar):
     """Hazır kodu başlangıç hatasıyla dene (100 deneme testiyle aynı sapma). -> [(tohum, puan, orta alanda mı)]"""
-    from uygulama.isci import JITTER
+    from vexsim.sartlar import JITTER, cek
     from vexsim.proje import Proje
     from vexsim.vexcode.interp import Runner
     M = mac_al(robot, yuk, pl["yuk"])
@@ -907,7 +938,7 @@ def dene(robot, yuk, pl, kaynak, dil, tohumlar):
     M.reset(P.baslangiclar())
     duvar, out = [M.duvar_ekseni(0)], []
     for t in tohumlar:
-        M.reset(P.baslangiclar(JITTER, np.random.default_rng(t), duvar))
+        M.reset(P.baslangiclar(JITTER, np.random.default_rng(t), duvar), cek(t, 1))
         r = Runner(M, [(0, f"r0.{'cpp' if dil == 'cpp' else 'py'}", kaynak[0])]).run()
         out.append((t, r["puan"], bool(r["ortada"])))
     return out

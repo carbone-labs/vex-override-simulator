@@ -5,6 +5,7 @@ void fonksiyonlar (parametreli de olur), yerel değişken (int/double/bool/float
 if / else, while, waitUntil(...), wait(...), cihaz metot çağrıları, Brain.Screen.print.
 Desteklenmeyen bir yapı görülürse satır numarasıyla hata verir (sessizce atlamaz).
 """
+import difflib
 import re
 
 from . import api
@@ -236,7 +237,6 @@ class Parser:
 
 def _anlasilir(e, text, ns):
     """Python hatasını kullanıcının anlayacağı C++ diline çevir (yakın ad önerisiyle)."""
-    import difflib
     if isinstance(e, AttributeError):
         m = re.search(r"'(\w+)' object has no attribute '(\w+)'", str(e))
         if m:

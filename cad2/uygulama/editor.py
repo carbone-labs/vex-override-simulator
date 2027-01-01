@@ -168,9 +168,9 @@ class CodeEditor(QPlainTextEdit):
                 g = self._satir_gorev.get(line)
                 if g is not None:
                     sec = g.no == self.secili
-                    p.fillRect(0, top, self.SERIT - 4, h, QColor(tema.ETKIN if sec else tema.KUTU_UST if g.no % 2 else tema.KUTU))
+                    p.fillRect(0, top, self.SERIT - 4, h, QColor(tema.VURGU if sec else tema.KUTU_UST if g.no % 2 else tema.KUTU))
                     if line == min(g.ust):
-                        p.setPen(QColor(tema.ETKIN_YAZI if sec else tema.BASLIK))
+                        p.setPen(QColor(tema.VURGU_YAZI if sec else tema.BASLIK))
                         p.drawText(0, top, self.SERIT - 4, h, Qt.AlignCenter, str(g.no))
                 p.setPen(QColor(tema.HATA) if line == self.err_line else (QColor(tema.BASLIK) if line == self.run_line else QColor(tema.PASIF)))
                 p.drawText(0, top, self.area.width() - 5, h, Qt.AlignRight, str(line))
@@ -224,8 +224,8 @@ class CodeEditor(QPlainTextEdit):
             son = self.document().documentMargin() + self.contentOffset().x() + self.fontMetrics().horizontalAdvance(blk.text()) + 12
             sec = g.no == self.secili
             k = QRect(int(min(max(son, 0), max(0, W - en - 4))), int(r.top()), en, int(r.height()))
-            p.fillRect(k, QColor(tema.ETKIN if sec else tema.KUTU_UST))
-            p.setPen(QColor(tema.ETKIN_YAZI if sec else tema.BASLIK))
+            p.fillRect(k, QColor(tema.VURGU if sec else tema.KUTU_UST))
+            p.setPen(QColor(tema.VURGU_YAZI if sec else tema.BASLIK))
             p.drawText(k, Qt.AlignCenter, yazi)
 
     # ---------------------------------------------------------- vurgular

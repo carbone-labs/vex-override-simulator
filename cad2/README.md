@@ -1,4 +1,4 @@
-# VEX Otonom Simülatörü
+# Synapse
 
 Masaüstü uygulamasının ve fizik motorunun kodu. Genel tanıtım [ana sayfada](../README.md), ayrıntılar [belgelerde](belgeler/README.md).
 
@@ -22,10 +22,11 @@ python -m venv .venv
 | `vexsim/` | Fizik, oyun kuralları, VEXcode yürütücüsü, robot kaydı, otonom üretici |
 | `otonom/` | Hazır senaryolar ve videoları |
 | `projeler/` | Uygulamada oluşturulan projeler |
+| `indirme/` | İndirme sitesi (statik sayfa) ve verisini üreten betikler |
 | `belgeler/` | Kullanım ve geliştirme belgeleri |
 | `oyun/` | Kural karşılaştırması |
 | `gorseller/` | Fizik testlerinin görselleri |
-| `vex3d/` | Saha ve AXON modelleri (`pkg/vex3d` kopyası) |
+| `vex3d/` | Saha modelleri (`pkg/vex3d` kopyası; AXON modeli depoda yoktur) |
 | `work/`, `parts.json` | Assembly 2 CAD'inden çıkarılan parçalar |
 
 Kök klasördeki `step_*.py`, `build_groups.py` ve `tools_scan.py` CAD'i işler; `test_sim.py` fizik testidir. Bkz. [Geliştirme](belgeler/gelistirme.md).

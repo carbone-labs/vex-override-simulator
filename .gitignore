@@ -13,3 +13,39 @@ cad2/gercek/
 # Uygulamadan kaydedilen videolar (tanıtım videosu cad2/belgeler/tanitim/ içinde)
 cad2/otonom/senaryo_*/*.mp4
 cad2/projeler/**/*.mp4
+# Hata günlüğü ve kaydedilmemiş kodun kurtarma kopyası
+cad2/gunluk/
+# Projelerin eski halleri (koşu karşılaştırma)
+cad2/gecmis/
+# MuJoCo uyarı günlüğü
+MUJOCO_LOG.TXT
+# AXON robotunun modeli dağıtılmaz; dosyalar yalnız bu bilgisayarda durur
+pkg/vex3d/assets/bars.stl
+pkg/vex3d/assets/carriage.stl
+pkg/vex3d/assets/chassis.stl
+pkg/vex3d/assets/claw*.stl
+pkg/vex3d/assets/head.stl
+pkg/vex3d/assets/mid.stl
+pkg/vex3d/assets/rollers.stl
+pkg/vex3d/assets/wheel*.stl
+pkg/vex3d/assets/lo/
+cad2/vex3d/assets/bars.stl
+cad2/vex3d/assets/carriage.stl
+cad2/vex3d/assets/chassis.stl
+cad2/vex3d/assets/claw*.stl
+cad2/vex3d/assets/head.stl
+cad2/vex3d/assets/mid.stl
+cad2/vex3d/assets/rollers.stl
+cad2/vex3d/assets/wheel*.stl
+cad2/vex3d/assets/lo/
+cad2/work/lod/bars_*.stl
+cad2/work/lod/carriage_*.stl
+cad2/work/lod/chassis_*.stl
+cad2/work/lod/claw*_*.stl
+cad2/work/lod/head_*.stl
+cad2/work/lod/mid_*.stl
+cad2/work/lod/rollers_*.stl
+cad2/work/lod/wheel*_*.stl
+cad2/uygulama/gorsel/axon.jpg
+cad2/gorseller/axon*.png
+site/mesh.bin

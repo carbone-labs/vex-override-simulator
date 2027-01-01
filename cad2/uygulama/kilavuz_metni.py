@@ -1,5 +1,9 @@
 """Uygulama içi kılavuzun konuları: (kimlik, {dil: (başlık, Markdown metni)}). İlk konu (İlk 5 dakika) sayfalar.py'de resimli çizilir."""
 
+import re
+
+from vexsim.yer import AXON_VAR
+
 KONULAR = (
     ("ilk", dict(
         tr=("İlk 5 dakika", "Hazır bir otonomu izleyip bir sayısını değiştirerek başla. Hiçbir şey bozulmaz, örnek projeler korunur."),
@@ -35,7 +39,7 @@ Task boundaries are found from the blank lines and comments in your code. If you
 """))),
     ("skills", dict(
         tr=("Skills (60 saniye)", """
-Tek robotla oynanan 60 saniyelik otonom. Sol menüdeki **Skills** sayfasında oynatılır: projeyi seç, **Skills'i başlat**. AXON ve Assembly 2 için hazır örnek var; kendininki için aynı sayfadaki **Yeni proje** düğmesini kullan. **Kodu düzenle** projeyi Kod sayfasında açar.
+Tek robotla oynanan 60 saniyelik otonom. Sol menüdeki **Skills** sayfasında oynatılır: projeyi seç, **Skills'i başlat**. Listede hazır örnek var; kendininki için aynı sayfadaki **Yeni proje** düğmesini kullan. **Kodu düzenle** projeyi Kod sayfasında açar.
 
 - **Başlangıç:** sol çeyrek (kırmızı istasyonun yanı), 1 kırmızı/sarı ön yükleme pin'i. Bütün goal'ler boş başlar.
 - **Kırmızı ya da mavi yarım, 5 puan:** kendi renginin çeyreğinde ya da orta goal'de.
@@ -45,12 +49,12 @@ Tek robotla oynanan 60 saniyelik otonom. Sol menüdeki **Skills** sayfasında oy
 - Boş goal'e yalnız pin konur; bardak + pin yığını onun üstüne gelir. Bardaktaki pin tek başına alınamaz.
 - AXON yerde yatan pinleri arka rulosuyla (port 8) alır: kafa yatık ve kaldırma aşağıdayken geri geri yanaş, `Rulo.spin(forward)`; pin kıskaca gelince kıskacı kapat.
 
-**Yükleyiciler:** sol duvarın iki köşesinde birer tane. Skills sayfasındaki **Yükleyiciler...** düğmesinden her birine sırayla hangi parçaların konacağını yaz (tek pin ya da bardak + pin). Parça yükleyicinin altında dik durur; robot onu alıp uzaklaşınca ayarladığın süre sonra yenisi konur. Sınır: toplam 3 kırmızı/sarı pin, 4 mavi/sarı pin ve 7 bardak. Yükleyici katı bir engeldir: AXON ve Assembly 2 yüksek kaldığı için oradan parça alamaz, alçak robotlar alabilir.
+**Yükleyiciler:** sol duvarın iki köşesinde birer tane. Skills sayfasındaki **Yükleyiciler...** düğmesinden her birine sırayla hangi parçaların konacağını yaz (tek pin ya da bardak + pin). Parça yükleyicinin altında dik durur; robot onu alıp uzaklaşınca ayarladığın süre sonra yenisi konur. Sınır: toplam 3 kırmızı/sarı pin, 4 mavi/sarı pin ve 7 bardak. Yükleyici katı bir engeldir: Assembly 2 gibi yüksek robotlar oradan parça alamaz, alçak robotlar alabilir.
 
 **Kodu program yazsın:** **Otonom üretici** sayfasında türü "Skills otonomu" seç.
 """),
         en=("Skills (60 seconds)", """
-A 60-second autonomous played with one robot. It is played on the **Skills** page in the left menu: pick a project and press **Start Skills**. There are samples for AXON and Assembly 2; for your own, use the **New project** button on the same page. **Edit code** opens the project on the Code page.
+A 60-second autonomous played with one robot. It is played on the **Skills** page in the left menu: pick a project and press **Start Skills**. The list includes a sample; for your own, use the **New project** button on the same page. **Edit code** opens the project on the Code page.
 
 - **Start:** left quadrant (next to the red station), 1 red/yellow preload pin. All goals start empty.
 - **Red or blue half, 5 points:** in a quadrant of its own colour or on the center goal.
@@ -60,7 +64,7 @@ A 60-second autonomous played with one robot. It is played on the **Skills** pag
 - Only a pin can go on an empty goal; a cup + pin stack goes on top of it. A pin cannot be taken out of its cup.
 - AXON picks up pins lying on the floor with its rear roller (port 8): with the head flat and the lift down, back up to the pin and run `Rulo.spin(forward)`; close the claw when the pin reaches it.
 
-**Loaders:** one in each corner of the left wall. With the **Loaders...** button on the Skills page, list the pieces to place in each one, in order (a single pin or a cup + pin). The piece stands upright under the loader; when the robot takes it and drives away, the next one is placed after the time you set. Limits: 3 red/yellow pins, 4 blue/yellow pins and 7 cups in total. The loader is a solid obstacle: AXON and Assembly 2 are too tall to take pieces from it, low robots can.
+**Loaders:** one in each corner of the left wall. With the **Loaders...** button on the Skills page, list the pieces to place in each one, in order (a single pin or a cup + pin). The piece stands upright under the loader; when the robot takes it and drives away, the next one is placed after the time you set. Limits: 3 red/yellow pins, 4 blue/yellow pins and 7 cups in total. The loader is a solid obstacle: tall robots such as Assembly 2 cannot take pieces from it, low robots can.
 
 **Let the program write the code:** on the **Code generator** page choose the "Skills autonomous" type.
 """))),
@@ -73,9 +77,10 @@ A 60-second autonomous played with one robot. It is played on the **Skills** pag
 | F10 | Bir satır ilerle |
 | Ctrl+R | Baştan (duraklatılmış) |
 | Ctrl+S | Kaydet |
-| Ctrl+Shift+S | Farklı kaydet |
+| Ctrl+Shift+S | Farklı kaydet (yeni adla) |
 | Ctrl+O | Proje aç |
 | Ctrl+N | Yeni proje |
+| Ctrl+P | Yerleşim föyü (PDF) |
 | Ctrl+Shift+N | CAD'den robot ekle |
 | Ctrl+G | Otonom üretici |
 | Ctrl+M | Maç |
@@ -96,6 +101,7 @@ A 60-second autonomous played with one robot. It is played on the **Skills** pag
 | Ctrl+Shift+S | Save as |
 | Ctrl+O | Open project |
 | Ctrl+N | New project |
+| Ctrl+P | Placement sheet (PDF) |
 | Ctrl+Shift+N | Add a robot from CAD |
 | Ctrl+G | Code generator |
 | Ctrl+M | Match |
@@ -115,9 +121,17 @@ A 60-second autonomous played with one robot. It is played on the **Skills** pag
 - *Derleme hatası:* eksik `;`, tanımsız ad, olmayan komut. Program başlamaz. Panelin üstünde nedeni ve önerisi yazar.
 - *Çalışma hatası:* sıfıra bölme, yanlış birim gibi. O robot durur, öbürü devam eder.
 
+**Sarı yazı** puanı sessizce bozabilecek sorunu söyler: robotta olmayan port ya da sensör, beklemesi unutulmuş döngü.
+
+**Koddan al...** VEXcode projendeki kodu robotun paneline getirir. Portlar robotunkiyle uyuşmazsa sarı yazı çıkar. **Büyüt** o robotun koduna bütün yüksekliği verir.
+
+**Başka düzenleyici:** kod dosyasını VS Code gibi bir programda değiştirirsen yeni hali kendiliğinden yüklenir. Program beklenmedik kapanırsa kaydedilmemiş kodun açılışta geri getirilebilir.
+
 **Yerleşim** açıkken robotu sahada sürükleyebilirsin; üstünde tekerlek robotu döndürür (Shift ile 1 derece). Başlangıç kuralına uymayan yer sahada kırmızı yazıyla belirtilir.
 
-**100 deneme** kodu başlangıç hatasıyla (±1 cm, ±1 derece) 100 kez oynatır ve AWP yüzdesini verir. Bir satıra çift tıklarsan o denemeyi izlersin.
+**100 deneme** kodu 100 kez oynatır ve AWP yüzdesini verir. Her denemede robotun yeri (±1 cm, ±1 derece), pil, motor gücü, zemin sürtünmesi, yön sensörünün hatası ve yerdeki parçaların yeri biraz değişir. Farkların büyüklüğü tahmindir; sahadaki oran farklı çıkabilir. Bir satıra çift tıklarsan o denemeyi izlersin.
+
+**Karşılaştır** (Ctrl+H) kodun eski hallerini gösterir. Kodu sonuna kadar oynattığında ya da kaydettiğinde o hali saklanır. İki hal yan yana oynar; hangisinin hangi işi erken bitirdiği, nerede puan kaybettiği ve kodda neyin değiştiği altta yazar. **Bu hale dön** eski kodu geri getirir.
 
 Örnek projeler değiştirilmez; Kaydet dediğinde yeni bir klasör sorulur.
 """),
@@ -130,17 +144,27 @@ With **Live play** on, the match restarts by itself when you change the code and
 - *Compile error:* a missing `;`, an undefined name, a command that does not exist. The program does not start. The reason and a suggestion are shown above the code.
 - *Runtime error:* such as division by zero or a wrong unit. That robot stops, the other one continues.
 
+**Yellow text** points out a problem that can quietly cost points: a port or sensor the robot does not have, a loop with no wait.
+
+**Import code...** brings the code of your VEXcode project into the robot's panel. If the ports do not match the robot's, yellow text appears. **Expand** gives that robot's code the full height.
+
+**Another editor:** if you change the code file in a program such as VS Code, the new version loads by itself. If the program closes unexpectedly, your unsaved code can be restored at the next start.
+
 With **Placement** on you can drag the robot on the field; the wheel over it turns it (1 degree with Shift). A position that breaks the starting rule is flagged in red on the field.
 
-**100 trials** plays the code 100 times with starting error (±1 cm, ±1 degree) and gives the AWP percentage. Double-click a row to watch that trial.
+**100 trials** plays the code 100 times and gives the AWP percentage. In each trial the robot position (±1 cm, ±1 degree), battery, motor power, floor friction, heading sensor error and the position of pieces on the floor vary a little. The size of these differences is an estimate; the rate on a real field may differ. Double-click a row to watch that trial.
+
+**Compare** (Ctrl+H) shows earlier versions of the code. A version is kept whenever you play the code to the end or save it. Two versions play side by side; below you see which one finishes each task earlier, where points were lost and what changed in the code. **Go back to this** brings the old code back.
 
 Sample projects are never changed; when you press Save you are asked for a new folder.
 """))),
     ("vex", dict(
         tr=("Desteklenen VEXcode komutları", """
-**C++ dili:** değişkenler, diziler, fonksiyonlar, `if`, `while`, `for`, `switch`, `#define`, `enum`. Desteklenmeyenler (açık hata verir): işaretçi, `class`, şablon, lambda, `std::vector`, `cout`, `thread`.
+**C++ dili:** değişkenler, diziler, fonksiyonlar, `if`, `while`, `for`, `switch`, `#define`, `enum`, `struct`, `class`, `std::vector`, lambda, `thread`, `task`. Desteklenmeyenler (açık hata verir): sayı işaretçisi (`double*`), şablon, `cout`; PROS, LemLib ve JAR-Template kütüphaneleri.
 
-**Python dili:** kod gerçek Python olarak çalışır; `from vex import *`, `math` ve `random` kullanılabilir.
+**Python dili:** kod gerçek Python olarak çalışır; `from vex import *`, `math`, `random`, `time`, `enum` ve `Thread` kullanılabilir.
+
+**Birden çok dosya:** Kod tek dosyadır. `robot-config.cpp` ya da kendi yazdığın başlık dosyaları varsa içeriklerini kodun başına yapıştır.
 
 | Aygıt | Örnek |
 |---|---|
@@ -151,15 +175,24 @@ Sample projects are never changed; when you press Save you are asked for a new f
 | Piston (3 telli port) | `set(true)`, `set(false)` |
 | Brain | `Timer`, `Screen.print` |
 | Bekleme | `wait`, `waitUntil` |
+| Mesafe (`distance`), robota eklenirse | `objectDistance`, `isObjectDetected`, `objectVelocity` |
+| Renk (`optical`), robota eklenirse | `hue`, `brightness`, `color`, `isNearObject` |
+| Dönüş (`rotation`, `encoder`), robota eklenirse | `position`, `angle`, `velocity`, `setPosition` |
+| Çizgi (`line`), düğme (`limit`, `bumper`), robota eklenirse | `reflectivity`, `pressing` |
+| Robota eklenmemiş sensör | Kod çalışır, sensör hep aynı değeri okur ve uyarı yazılır |
+
+**Sensörler** Kod sayfasında robotun panelindeki **Sensörler** düğmesiyle eklenir. Sensörü seç, robotun resminde takılı olduğu yere tıkla, baktığı yönü yaz. Pencere sensörün başlangıçta ne okuduğunu ve koda yazılacak satırı gösterir. Sensör duvarı, goal'leri, parçaları, toggle'ları ve öbür robotları görür; kendi robotunu ve ince ayrıntıları görmez. Dönüş sensörü için **Yerdeki ölçüm tekeri** seçilirse robotun yerde gerçekten aldığı yol ölçülür; teker kayması onu etkilemez.
 
 **GPS** Kod sayfasında robotun panelinden açılır: port, robottaki yeri, baktığı yön ve ölçüm hatası. Sahanın ortası (0, 0), 0 derece yukarı (+y) yönüdür. Duvara çok yakınken şeridi göremez, `quality` düşer ve konum donar. VEX hata payını mm olarak yayımlamadığı için hata büyüklüğü bir varsayımdır, ayardan değiştirebilirsin.
 
 Program `main()` ve `pre_auton()` bölümünü maçtan önce çalıştırır, sonra `autonomous()` çağrılır.
 """),
         en=("Supported VEXcode commands", """
-**C++ language:** variables, arrays, functions, `if`, `while`, `for`, `switch`, `#define`, `enum`. Not supported (you get a clear error): pointers, `class`, templates, lambdas, `std::vector`, `cout`, `thread`.
+**C++ language:** variables, arrays, functions, `if`, `while`, `for`, `switch`, `#define`, `enum`, `struct`, `class`, `std::vector`, lambdas, `thread`, `task`. Not supported (you get a clear error): number pointers (`double*`), templates, `cout`; the PROS, LemLib and JAR-Template libraries.
 
-**Python language:** the code runs as real Python; `from vex import *`, `math` and `random` are available.
+**Python language:** the code runs as real Python; `from vex import *`, `math`, `random`, `time`, `enum` and `Thread` are available.
+
+**More than one file:** the code is a single file. If you have `robot-config.cpp` or your own header files, paste their contents at the top of the code.
 
 | Device | Example |
 |---|---|
@@ -170,6 +203,13 @@ Program `main()` ve `pre_auton()` bölümünü maçtan önce çalıştırır, so
 | Piston (3-wire port) | `set(true)`, `set(false)` |
 | Brain | `Timer`, `Screen.print` |
 | Waiting | `wait`, `waitUntil` |
+| Distance (`distance`), if added to the robot | `objectDistance`, `isObjectDetected`, `objectVelocity` |
+| Optical (`optical`), if added to the robot | `hue`, `brightness`, `color`, `isNearObject` |
+| Rotation (`rotation`, `encoder`), if added to the robot | `position`, `angle`, `velocity`, `setPosition` |
+| Line (`line`), switch (`limit`, `bumper`), if added to the robot | `reflectivity`, `pressing` |
+| A sensor not added to the robot | The code runs, the sensor always reads the same value and a warning is logged |
+
+**Sensors** are added with the **Sensors** button in the robot's panel on the Code page. Select the sensor, click where it sits on the picture of the robot and enter the direction it faces. The window shows what the sensor reads at the start and the line to put in your code. Sensors see the wall, goals, game pieces, toggles and other robots, but not your own robot or fine details. For a rotation sensor, **Tracking wheel on the floor** measures how far the robot really moved; wheel slip does not affect it.
 
 **GPS** is turned on in the robot's panel on the Code page: port, place on the robot, facing direction and measurement error. The field centre is (0, 0) and 0 degrees points up (+y). Very close to a wall it cannot see the strip: `quality` drops and the position freezes. VEX does not publish an accuracy in mm, so the error size is an assumption; you can change it in the settings.
 
@@ -186,12 +226,15 @@ The program runs `main()` and `pre_auton()` before the match, then `autonomous()
 5. **Kıskaç.** Pnömatik ya da motorlu. Çeneleri ve milleri seç, açık ve kapalı duruşu işaretle.
 6. **Kaydet ve sahada dene.** Robot, port ayarları hazır bir kod şablonuyla açılır.
 
-Kütleyi tartıp yaz; tahmin etme. Kayıtlı robot sonradan düzenlenmez, aynı adla yeniden kaydedilir.
+**CAD'in yoksa** Robotlar sayfasında **CAD'siz robot kur** düğmesine bas; genişliği, boyu, tekerleri, motorları ve kıskacın yüksekliğini cetvelle ölçüp yaz. Kutulardan oluşan sade bir robot kurulur. Kaldırması düşey hareket eder; kolun öne arkaya kaçması modelde yoktur.
+
+Kütleyi tartıp yaz; tahmin etme. Robotu sonradan değiştirmek için Robotlar sayfasında **Düzenle...** düğmesine bas; seçimlerin olduğu gibi açılır. Eski sürümde kaydedilen ya da paylaşım dosyasından gelen robotlarda bu düğme yoktur.
 
 ## Gerçek robot ölçümü
 
 Gerçek robotun simülasyondakinden yavaşsa **Robotlar** sayfasında robotu seçip **Gerçek ölçüm...** düğmesine bas. Kütleyi ve bildiğin süreleri yaz: 2 metre, 360 derece dönüş, kaldırma, kıskaç. **Simülasyonu ayarla** simülasyondaki robotu bu sürelere getirir (yaklaşık yarım dakika).
 
+- **Videodan ölç:** robotu yandan, kamera sabitken çek; aynı penceredeki **Videodan ölç...** düğmesiyle videoyu aç, başlangıç ve bitiş karesini işaretle. Aynı ölçümü üç kez ekle, ortalaması alınır. Ağır çekim videoda kaç kat yavaş oynadığını seç.
 - Süreler durur haldeyken başlar ve çizgi geçilince biter; frenleme sayılmaz.
 - Kutuyu kapatırsan robot ölçümsüz haliyle çalışır, ölçümler silinmez.
 - Ayardan sonra eski otonomlar farklı sonuç verebilir; yeniden dene ya da yeniden üret.
@@ -206,26 +249,77 @@ On the **Robots** page press **Add robot from CAD**.
 5. **Claw.** Pneumatic or motorised. Select the jaws and shafts, mark the open and closed position.
 6. **Save and try on the field.** The robot opens with a code template that already has the port settings.
 
-Weigh the robot and enter the mass; do not guess. A saved robot cannot be edited later, save it again under the same name.
+**No CAD?** Press **Build a robot without CAD** on the Robots page and enter the width, length, wheels, motors and claw height you measured with a ruler. A simple robot made of boxes is built. Its lift moves straight up; the forward and back swing of an arm is not modelled.
+
+Weigh the robot and enter the mass; do not guess. To change a robot later, press **Edit...** on the Robots page; it opens with your earlier choices. Robots saved with an old version or opened from a shared file do not have this button.
 
 ## Real robot measurements
 
 If your real robot is slower than the simulated one, select it on the **Robots** page and press **Real measurements...**. Enter the mass and the times you know: 2 meters, 360 degree turn, lift, claw. **Tune simulation** makes the simulated robot match those times (about half a minute).
 
+- **From a video:** film the robot from the side with a still camera, open the video with **Measure from video...** in the same window and mark the start and end frames. Add the same measurement three times; the average is used. For slow motion, choose how many times slower the video plays.
 - Times start from rest and end when the line is crossed; braking does not count.
 - Switch the box off and the robot runs as it did without measurements. They are not deleted.
 - After tuning, older autonomous routines can give different results. Try them again or generate new ones.
+"""))),
+    ("paylas", dict(
+        tr=("Paylaşım ve yerleşim föyü", """
+## Tek dosyayla paylaşım
+
+**Kod** sayfasında **Proje**, **Dosya olarak paylaş...** projeyi tek bir `.synapse` dosyasına koyar: kod, başlangıç yerleri ve CAD'den eklediğin robotlar. Dosyayı istediğin yolla gönder.
+
+- **Açmak:** **Proje**, **Paylaşılan dosyayı aç...** ya da dosyayı pencereye sürükle. Yeni bir proje olarak eklenir; kendi projelerinin ve robotlarının üstüne yazılmaz.
+- **Yalnız robot:** **Robotlar** sayfasında robotu seçip **Paylaş...** düğmesine bas.
+- Gerçek ölçümler yalnız sen işaretlersen eklenir. Takım kayıtları ve VEX Events erişim anahtarı dosyaya hiç girmez.
+- Tanımadığın birinden gelen dosyada beklenmeyen bir içerik varsa program dosyayı açmaz. Gelen kod yalnız simülasyonda çalışır.
+
+## Yerleşim föyü
+
+**Proje**, **Yerleşim föyü (PDF)...** (Ctrl+P) sahayı üstten çizer ve robotun köşeye uzaklığını milimetreyle yazar. Yazdırıp maça götür: robotu duvara daya, kırmızı ölçüyü köşeden ölç.
+
+Ölçüler simülasyondaki gövdeye göredir. Gerçek robotunda çıkıntı varsa ilk yerleştirmede bir kez karşılaştır.
+"""),
+        en=("Sharing and placement sheet", """
+## Share in one file
+
+On the **Code** page, **Project**, **Share as a file...** puts the project into one `.synapse` file: the code, the starting positions and the robots you added from CAD. Send the file any way you like.
+
+- **To open one:** **Project**, **Open a shared file...**, or drag the file onto the window. It is added as a new project; your own projects and robots are never overwritten.
+- **Only a robot:** select it on the **Robots** page and press **Share...**.
+- Real measurements are added only if you tick the box. Team records and your VEX Events access key never go into the file.
+- If a file from someone you do not know has unexpected content, the program does not open it. Code you receive runs only inside the simulation.
+
+## Placement sheet
+
+**Project**, **Placement sheet (PDF)...** (Ctrl+P) draws the field from above and writes the robot's distance to the corner in millimetres. Print it and take it to the match: push the robot against the wall and measure the red distance from the corner.
+
+Distances refer to the simulated body. If your real robot has parts sticking out, compare once the first time you place it.
 """))),
     ("uret", dict(
         tr=("Otonom üretici", """
 Otonom planı arar, simülasyonda ayarlar ve kodunu yazar. **Otonom türü** iki robotluk 15 saniyelik maç otonomu (AWP) ya da tek robotluk 60 saniyelik Skills olabilir.
 
-1. Sağ ve sol robotu, ön yüklemeyi, AWP eşiğini, dili ve en çok süreyi seç.
-2. **Üretmeye başla.** Planlar bulundukça tabloya gelir: önce AWP oranı, sonra puan, sonra hız. İstediğin an durdurabilirsin.
-3. Tabloda bir plan seç: altta akışı ve iki robotun kodu görünür. Göreve tıklayınca kodu işaretlenir.
-4. **Projeye aç** planı normal bir proje olarak yazar.
+1. Üstte sağ ve sol robotu, ön yüklemeyi, AWP eşiğini, dili ve en çok süreyi seç.
+2. **Yerler ve şartlar** sekmesinde istersen başlangıcı ve görev şartlarını seç. Hiçbirini seçmezsen hepsine program karar verir.
+3. **Üretmeye başla.** Planlar bulundukça **Planlar** sekmesine gelir: önce AWP oranı, sonra puan, sonra hız. İstediğin an durdurabilirsin.
+4. Bir plan seç. Ortada plan 2B oynatılır, altta zaman akışı, sağda özeti, kodu ve denemeleri görünür. Göreve tıklayınca kodu işaretlenir, akışa tıklayınca o ana gidilir.
+5. **Projeye aç** planı normal bir proje olarak yazar.
 
-Planın akışındaki süreler tahmindir; projeye açıp çalıştırınca gerçek süreleri görürsün.
+**Başlangıç yeri:** robotu sahada duvar boyunca sürükle. Mavi bant robotun başlayabileceği, kırmızı kesik çizgi başlayamayacağı yerdir. Uygun olmayan yere bırakırsan robot en yakın uygun yere geçer ve nedeni yazar (örneğin arkası toggle'a değiyor). Kod tam gördüğün yerden başlar.
+
+**Görev şartları:** goal'e, toggle'a ya da yığına tıkla. İlk tıklama "mutlaka yap", ikincisi "dokunma", üçüncüsü serbest demektir.
+
+**Ortağın otonomu sabitse:** robotun altındaki listeden hazır kodunu seç. Program o koda dokunmaz; yalnız öbür robotun kodunu, ikisi çarpışmayacak şekilde yazar.
+
+**Denemeler** sekmesinde bir denemeye tıklarsan o denemenin şartlarıyla sahada oynatılır; neyin ters gittiğini izlersin. **Başka planla karşılaştır** ikinci planı kesik çizgiyle üste koyar. **Bu plandan devam et** planı çizime çevirir: durakları değiştirip yeniden üretirsin.
+
+Akıştaki süreler tahmindir; sahadaki oynatma simülasyonun kendisidir.
+
+**Yolu ben çizeyim (15 s):** sahaya sırayla tıkla. Boş yere tıklarsan ara nokta, yığına tıklarsan al, goal'e tıklarsan koy, toggle'a tıklarsan çevir eklenir. Program bu sırayı bozmadan kodunu yazar; yapılamayan durak varsa nedenini söyler.
+
+**İnce ayar:** denemelerde başarı %90'ın altındaysa program hızı, dönüş hassasiyetini, durulma ve toggle'a yaslanma süresini biraz değiştirip yeniden dener. İşlerin sırasını değiştirmez, neyi değiştirdiğini yazar. Yine yetmezse en çok takılan işi söyler. %90 simülasyondaki orandır; gerçek sahadaki oran değildir.
+
+**Yön sensörü ayarı:** kodun başındaki `JIRO` sayısı gerçek sensörün eksik ya da fazla okumasını düzeltir. Nasıl ölçüleceği yanında yazar.
 
 **Skills'te** planlar ortalama puana göre sıralanır: her plan, başlangıç yeri biraz kaydırılarak birkaç kez oynatılır. 60 saniyelik bir deneme uzun sürdüğü için en az 10 dakika ver. AXON yatan pinleri arka rulosuyla alır.
 
@@ -234,12 +328,27 @@ Planın akışındaki süreler tahmindir; projeye açıp çalıştırınca gerç
         en=("Code generator", """
 It searches for an autonomous plan, tunes it in simulation and writes the code. The **autonomous type** can be the 15-second match autonomous for two robots (AWP) or the 60-second Skills run for one robot.
 
-1. Choose the right and left robot, the preload, the AWP threshold, the language and the maximum time.
-2. **Start generating.** Plans appear in the table as they are found: first by AWP rate, then points, then speed. You can stop at any time.
-3. Select a plan in the table: its timeline and the code of both robots appear below. Click a task to mark its code.
-4. **Open as project** writes the plan as a normal project.
+1. At the top, choose the right and left robot, the preload, the AWP threshold, the language and the maximum time.
+2. In **Starts and conditions** you can choose the starts and task conditions. If you choose none, the program decides everything.
+3. **Start generating.** Plans appear under **Plans** as they are found: first by AWP rate, then points, then speed. You can stop at any time.
+4. Select a plan. It plays in 2D in the middle, with the timeline below and its summary, code and trials on the right. Click a task to mark its code, or click the timeline to jump to that moment.
+5. **Open as project** writes the plan as a normal project.
 
-The times in the plan's timeline are estimates; open it as a project and run it to see the real ones.
+**Start:** drag the robot along the wall. The blue band shows where it can start, the red dashed line where it cannot. If you drop it in a spot that is not allowed, it moves to the nearest allowed spot and tells you why (for example, its back touches the toggle). The code starts exactly where you see the robot.
+
+**Task conditions:** click a goal, toggle or stack. The first click means "required", the second "avoid", the third makes it free again.
+
+**If your partner's autonomous is fixed:** choose its existing code in the list under the robot. The program leaves that code alone and writes only the other robot's code so the two do not collide.
+
+Click a trial under **Trials** to play it on the field with that trial's conditions and see what went wrong. **Compare with another plan** overlays a second plan with dashed lines. **Continue from this plan** turns the plan into a drawing, so you can change the stops and generate again.
+
+The times in the timeline are estimates; the playback on the field is the simulation itself.
+
+**Draw the route myself (15 s):** click on the field in order. Clicking an empty spot adds a waypoint, a stack is picked up, a goal is scored on and a toggle is turned. The program writes the code without changing this order; if a stop cannot be done it tells you why.
+
+**Fine-tuning:** if the success rate in the trials is below 90%, the program slightly changes the speed, turn precision, settling time and the time spent leaning on the toggle, then tries again. It never changes the order of the tasks and lists what it changed. If that is still not enough it names the task that gets stuck most. The 90% is the rate in simulation, not on a real field.
+
+**Heading sensor setting:** the `JIRO` number at the top of the code corrects a real sensor that reads too little or too much. The line next to it says how to measure it.
 
 **In Skills** plans are ranked by average points: each plan is played several times with the starting place slightly shifted. A 60-second trial takes a while, so give it at least 10 minutes. AXON picks up lying pins with its rear roller.
 
@@ -387,3 +496,12 @@ The **Real matches** page shows the official results of your saved teams and the
 **The CAD cannot be read:** export the file again as STEP.
 """))),
 )
+
+
+def _axonsuz(t):
+    """AXON bu bilgisayarda yoksa onu anlatan maddeler ve cümleler kılavuzdan çıkar."""
+    return "\n".join(re.sub(r" ?AXON [^.]*\.", "", x) for x in t.split("\n") if not x.startswith("- AXON"))
+
+
+if not AXON_VAR:
+    KONULAR = tuple((k, {d: (b, _axonsuz(t)) for d, (b, t) in v.items()}) for k, v in KONULAR)

@@ -14,9 +14,14 @@ Dil desteği (otonom için gerekenler):
   enum, #define sabitleri ve basit makrolar, fonksiyonlar (değer döndüren, parametreli, özyinelemeli),
   if/else, while, do-while, for, switch/case/default, break, continue, return, ?:, tür dönüşümleri ((int)x,
   static_cast<int>(x)), tüm aritmetik/karşılaştırma/mantık/bit işleçleri, ++/--, +=/-=/..., waitUntil, repeat,
-  C++ tamsayı bölmesi ve kalanı (sıfıra doğru), int'e atamada kesme, math fonksiyonları, printf.
-Desteklenmeyenler açık hata verir: işaretçi, struct/class, şablon, lambda, thread/task (henüz), std::vector, cout.
+  C++ tamsayı bölmesi ve kalanı (sıfıra doğru), int'e atamada kesme, math fonksiyonları, printf,
+  struct / class (kurucu, başlatma listesi, tek üst sınıf, statik üye, gövdesi dışarıda yazılan yöntem), enum class,
+  aynı adlı fonksiyonlar (argüman sayısı ve türüyle seçilir), lambda, std::vector / std::array, aralıklı for,
+  nesne işaretçileri (Foo*, motor*, new, ->), thread / task / mutex, static yerel değişken.
+Desteklenmeyenler açık hata verir: sayı işaretçisi (double*), şablon tanımı, operator, try/catch, cout, birden çok üst sınıf.
 """
+import difflib
+import builtins
 import math
 import random
 import re
@@ -24,7 +29,8 @@ import re
 from . import api
 from .api import Blocker, VexError
 from .interp import CppError, strip_comments
-from .pyrun import PyProgram, _Dur, _hata_tr, _satir
+from .guvenlik import GuvenlikHatasi, ad_uygun, derle
+from .pyrun import Gorev, PyProgram, _hata_tr, _satir
 
 DOSYA = "<robot>"
 SATIR_DILIMI = 5000     # C++ hızlıdır: beklemeden bu kadar satır çalışınca sıra simülasyona geçer (bir 10 ms'lik tik)
@@ -35,16 +41,16 @@ BASE_WORDS = INT_WORDS | {"double", "float", "bool", "void", "auto", "string"}
 QUALIFIERS = {"const", "static", "volatile", "constexpr", "inline", "extern"}
 DEV_TYPES = {"motor": api.Motor, "motor_group": api.Motor, "inertial": api.Inertial, "gps": api.Gps, "smartdrive": api.SmartDrive,
              "drivetrain": api.SmartDrive, "digital_out": api.DigitalOut, "pneumatics": api.Pneumatics,
-             "brain": None, "competition": None, "controller": None, "timer": api._Timer}
+             "brain": None, "competition": None, "controller": None, "timer": api._Timer, "thread": Gorev, "task": Gorev, "mutex": api.Mutex,
+             "rotation": api.Rotation, "distance": api.Distance, "optical": api.Optical, "limit": api.Limit, "bumper": api.Limit,
+             "encoder": api.Encoder, "potV2": api.Potentiometer, "pot": api.Potentiometer, "line": api.Line}
+BEN = "__v_ben"                                  # yöntemlerdeki 'this'
 NAMESPACES = {"vex", "std", "directionType", "rotationUnits", "distanceUnits", "velocityUnits", "percentUnits", "timeUnits",
               "brakeType", "turnType", "gearSetting", "voltageUnits", "currentUnits", "torqueUnits", "temperatureUnits",
-              "analogUnits", "fontType", "color", "axisType", "orientationType", "controllerType", "powerUnits"}
+              "analogUnits", "fontType", "color", "ledState", "axisType", "orientationType", "controllerType", "powerUnits"}
 VEX_ENUM_TYPES = NAMESPACES - {"vex", "std"}     # parametre/değişken türü olarak da yazılabilir (directionType yon)
-UNSUPPORTED = {"struct": "struct", "class": "class", "template": "şablon (template)", "typedef": "typedef",
-               "union": "union", "goto": "goto", "new": "new", "delete": "delete", "sizeof": "sizeof",
-               "thread": "thread (çoklu görev, henüz)", "task": "task (çoklu görev, henüz)", "namespace": "namespace",
-               "try": "try/catch", "throw": "throw", "operator": "operator", "cout": "std::cout (Brain.Screen.print kullanın)",
-               "vector": "std::vector (dizi kullanın)"}
+UNSUPPORTED = {"template": "şablon (template)", "union": "union", "goto": "goto", "sizeof": "sizeof", "namespace": "namespace",
+               "try": "try/catch", "throw": "throw", "operator": "operator", "cout": "std::cout (Brain.Screen.print kullanın)"}
 PY_RESERVED = {"and", "as", "assert", "async", "await", "class", "def", "del", "elif", "except", "finally", "from", "global",
                "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "with", "yield", "None", "True",
                "False", "print", "math", "random"}
@@ -175,6 +181,15 @@ class Parser:
         self.t = toks + [Tok("eof", "<dosya sonu>", toks[-1].line if toks else 1)]
         self.i = 0
         self.enum_types = set(enum_types)
+        self.takma = {}                                       # typedef / using ile verilen tür adları
+        self.siniflar = {b.v for a, b, c in zip(self.t, self.t[1:], self.t[2:]) if a.v in ("struct", "class") and a.k == "id" and b.k == "id"
+                         and c.v in ("{", ":", ";", "final")} - DEV_TYPES.keys()
+        for a, b, c in zip(self.t, self.t[1:], self.t[2:]):   # enum class X: tür adı sayılır, sınıf değil
+            if a.v == "enum" and b.v in ("class", "struct") and c.k == "id":
+                self.siniflar.discard(c.v)
+                self.enum_types.add(c.v)
+        self.dis_bildirim = set()
+        self.ek = []                                          # sınıf içinde tanımlanan enum ve struct'lar en üste taşınır
 
     # --- yardımcılar
     def peek(self, k=0):
@@ -199,6 +214,8 @@ class Parser:
             return self.nxt()
         t = self.peek()
         if v == ";":
+            if any(x.k == "id" and x.v in ("pros", "lemlib") for x in self.t):
+                self.kutuphane(t)
             prev = self.t[self.i - 1] if self.i else t
             raise CppError(prev.line, "satır sonunda ';' eksik")
         raise CppError(t.line, f"'{v}' bekleniyordu{(' (' + ne + ')') if ne else ''}, '{t.v}' bulundu")
@@ -213,29 +230,71 @@ class Parser:
         if t.k == "id" and t.v in UNSUPPORTED:
             raise CppError(t.line, f"{UNSUPPORTED[t.v]} bu simülasyonda desteklenmiyor")
 
+    def kutuphane(self, t):
+        """Tanınmayan tür: hangi kütüphaneden geldiği belliyse onu söyle."""
+        for ad, iz in (("PROS / LemLib", ("pros", "lemlib", "okapi", "ASSET", "opcontrol")), ("JAR-Template", ("ZERO_TRACKER_NO_ODOM", "drive_distance", "TANK_ONE_ENCODER"))):
+            if any(x.k == "id" and x.v in iz for x in self.t):
+                raise CppError(t.line, f"bu kod {ad} kütüphanesiyle yazılmış; simülasyon yalnız VEXcode komutlarını çalıştırır (Drivetrain.driveFor, motor.spin ...)")
+        if t.k == "id" and self.peek(1).k == "id":
+            raise CppError(t.line, f"'{t.v}' diye bir tür yok (başka bir dosyada tanımlıysa o dosyayı da bu kodun başına yapıştırın)")
+
     # --- türler
     def is_type_at(self, k=0):
         t = self.peek(k)
         if t.k != "id":
             return False
-        if t.v in QUALIFIERS or t.v in BASE_WORDS or t.v in DEV_TYPES or t.v in self.enum_types:
+        s = self.peek(k + 1).v
+        if t.v in ("struct", "class", "enum"):
+            return self.peek(k + 1).k == "id" and self.peek(k + 2).v not in ("{", ":", ";")
+        if t.v in self.siniflar or t.v in self.enum_types or t.v in DEV_TYPES:
+            if s == "::":
+                return t.v in self.siniflar and self.peek(k + 2).v in self.enum_types | self.siniflar and self.peek(k + 3).v != "::"
+            n2 = self.peek(k + 2)                             # 'distance', 'line' gibi adlar değişken adı da olabilir
+            return self.peek(k + 1).k == "id" or s in ("*", "&", "&&") and (n2.k == "id" and self.peek(k + 3).v in (",", ")", "=", ";", ":", "(", "{") or n2.v in (",", ")")) \
+                or t.v in self.siniflar and s in (")", ",") and k > 0
+        if t.v in QUALIFIERS or t.v in BASE_WORDS or t.v in self.takma:
             return True
+        if t.v in ("vector", "array", "function"):
+            return s == "<"
         if t.v in VEX_ENUM_TYPES and self.peek(k + 1).v != "::":
             return self.peek(k + 1).k == "id" or self.peek(k + 1).v in ("&",)
         if t.v in ("vex", "std") and self.peek(k + 1).v == "::":
             n = self.peek(k + 2).v
-            return n in DEV_TYPES or n == "string" or n in INT_WORDS
+            return (n in DEV_TYPES and self.peek(k + 3).v != "::") or n == "string" or n in INT_WORDS or n in ("vector", "array", "function") and self.peek(k + 3).v == "<"
         return False
 
     def parse_type(self):
         line, words = self.peek().line, []
-        const = False
+        const = statik = False
+        hazir = None                                          # sınıf, vector, takma ad
         while self.peek().k == "id":
             v = self.peek().v
             if v in QUALIFIERS:
                 const |= v in ("const", "constexpr")
+                statik |= v == "static"
                 self.nxt()
                 continue
+            if words or hazir:
+                pass
+            elif v in ("struct", "class", "enum"):
+                self.nxt()
+                continue
+            elif v in ("vector", "array", "function") and self.peek(1).v == "<":
+                hazir = self.kap_turu()
+                continue
+            elif v in self.siniflar:
+                self.nxt()
+                if self.at("::") and self.peek(1).v in self.enum_types | self.siniflar:
+                    self.nxt()
+                    continue
+                hazir = dict(t=("cls", v))
+                continue
+            elif v in self.takma:
+                self.nxt()
+                hazir = dict(self.takma[v])
+                continue
+            if hazir:
+                break
             if v in ("vex", "std") and self.peek(1).v == "::":
                 self.nxt()
                 self.nxt()
@@ -252,14 +311,24 @@ class Parser:
                         break
                 continue
             break
-        if not words:
+        if not words and not hazir:
             raise CppError(line, f"tür bekleniyordu, '{self.peek().v}' bulundu")
-        ref = False
-        while self.at("&", "*", "&&"):
+        ref = ptr = False
+        while self.at("&", "*", "&&") or self.at("const"):
             t = self.nxt()
             if t.v == "*":
-                raise CppError(t.line, "işaretçiler (*) bu simülasyonda desteklenmiyor")
-            ref = True
+                if not hazir and words[-1] == "char":
+                    words = ["string"]
+                    continue
+                if not hazir and words[-1] not in DEV_TYPES and words[-1] not in ("void", "auto"):
+                    raise CppError(t.line, f"sayı işaretçisi ({words[-1]}*) desteklenmiyor; dizi, referans olmayan parametre ya da dönüş değeri kullanın")
+                if not hazir and words[-1] == "void":
+                    words = ["auto"]
+                ptr = True
+            elif t.v != "const":
+                ref = True
+        if hazir:
+            return dict(hazir, const=const, ref=ref, ptr=ptr or hazir.get("ptr", False), statik=statik)
         w = words[-1]
         if w in ("double", "float"):
             ty = "double"
@@ -275,7 +344,27 @@ class Parser:
             ty = "int"
         else:
             ty = "int"
-        return dict(t=ty, const=const, ref=ref)
+        return dict(t=ty, const=const, ref=ref, ptr=ptr, statik=statik)
+
+    def kap_turu(self):
+        """vector<T>, array<T, N>, function<...>"""
+        v = self.nxt().v
+        self.expect("<")
+        if v == "function":                                   # imza okunup geçilir
+            d = 1
+            while d and self.peek().k != "eof":
+                x = self.nxt().v
+                d += (x == "<") - (x == ">") - 2 * (x == ">>")
+            return dict(t="auto", islev=True)
+        ic, n = self.parse_type(), None
+        if v == "array":
+            self.expect(",")
+            n = self.expr_bin(BINPREC["+"])
+        if self.at(">>"):
+            self.peek().v = ">"                               # vector<vector<int>>
+        else:
+            self.expect(">")
+        return dict(t=("arr", ic["t"]), n=n, kap=True, ic=ic)
 
     # --- en üst düzey
     def program(self):
@@ -284,7 +373,7 @@ class Parser:
             t = self.peek()
             if self.accept(";"):
                 continue
-            if t.v == "using":
+            if t.v == "using" and self.peek(2).v != "=":
                 while not self.at(";"):
                     self.nxt()
                 self.nxt()
@@ -292,30 +381,166 @@ class Parser:
             if t.v == "enum":
                 items.append(self.enum())
                 continue
+            if t.v == "extern" and self.peek(1).v in ("brain", "competition", "controller") and self.peek(2).k == "id":
+                self.dis_bildirim.add((self.peek(1).v, self.peek(2).v, t.line))
             if t.v == "extern":
                 while not self.at(";") and self.peek().k != "eof":
                     self.nxt()
                 self.accept(";")
                 continue
+            if t.v == "typedef" or t.v == "using" and self.peek(2).v == "=":
+                self.takma_ad(items)
+                continue
+            if t.v in ("struct", "class") and self.peek(2).v in ("{", ":", ";", "final"):
+                self.sinif(items)
+                continue
+            if t.v in self.siniflar and self.peek(1).v == "::" and (self.peek(2).v in (t.v, "~")):       # Foo::Foo(...) : ... { }
+                self.nxt()
+                self.nxt()
+                yok = self.accept("~")
+                line = self.peek().line
+                self.nxt()
+                f = self.function(dict(t="void", const=False, ref=False), t.v, line, kurucu=True)
+                if not yok:
+                    items.append(N("disari", line, sinif=t.v, f=f))
+                continue
             self.unsupported(t)
             if not self.is_type_at():
+                self.kutuphane(t)
                 raise CppError(t.line, f"beklenmeyen '{t.v}' (fonksiyonların dışında yalnız tanımlama olabilir)")
             ty = self.parse_type()
             name_t = self.peek()
             name = self.ident("ad")
-            if self.at("("):
+            if self.at("::") and name in self.siniflar:                # double Foo::hesapla(...) { } ya da int Foo::sayi = 0;
+                self.nxt()
+                self.unsupported(self.peek())
+                uye = self.ident("üye adı")
+                if self.at("("):
+                    items.append(N("disari", name_t.line, sinif=name, f=self.function(ty, uye, name_t.line)))
+                else:
+                    items.append(N("statik", name_t.line, sinif=name, d=self.decl_rest(ty, uye, name_t.line)))
+                    self.expect(";")
+                continue
+            nesne = isinstance(ty["t"], tuple) or ty["t"] in DEV_TYPES                      # Foo f(3); motor M(PORT1);
+            if self.at("(") and (not nesne or self.peek(1).v == ")" or self.is_type_at(1)):
                 items.append(self.function(ty, name, name_t.line))
             else:
                 items.append(self.decl_rest(ty, name, name_t.line))
                 self.expect(";")
-        return items
+        var = {x["name"] for it in items if it.kind == "decl" for x in it.items}
+        kul = {t.v for t in self.t if t.k == "id"}
+        # robot-config.cpp'de duran ve her projede aynı olan nesneler: dosyada yoksa kendimiz tanımlarız
+        for tur, ad, line in {(a, b): (a, b, c) for a, b, c in self.dis_bildirim | {("brain", "Brain", 1), ("competition", "Competition", 1), ("controller", "Controller1", 1)}}.values():
+            if ad not in var and ad in kul:
+                self.ek.append(N("decl", line, ty=dict(t=tur, const=False, ref=False), items=[dict(name=ad, dims=[], init=None, ctor=None, line=line)]))
+        return self.ek + items
+
+    def takma_ad(self, items):
+        t = self.nxt()
+        if t.v == "using":
+            ad = self.ident("tür adı")
+            self.expect("=")
+            self.takma[ad] = self.parse_type()
+        elif self.at("struct") and (self.peek(1).v == "{" or self.peek(2).v == "{"):
+            self.sinif(items, typedef=True)
+            return
+        elif self.at("enum"):
+            raise CppError(t.line, "typedef enum yerine enum Ad { ... }; yazın")
+        else:
+            ty = self.parse_type()
+            self.takma[self.ident("tür adı")] = ty
+        self.expect(";")
+
+    def sinif(self, items, typedef=False):
+        """struct / class tanımı -> N("sinif")"""
+        line = self.nxt().line
+        ad = self.ident("sınıf adı") if self.peek().k == "id" else None
+        if self.accept(";"):                                  # ileri bildirim
+            return
+        if ad is None:                                        # typedef struct { ... } Ad;  adı sondadır
+            d, k = 0, self.i
+            while self.t[k].k != "eof":
+                d += (self.t[k].v == "{") - (self.t[k].v == "}")
+                k += 1
+                if d == 0:
+                    break
+            ad = self.t[k].v
+            self.siniflar.add(ad)
+        self.accept("final")
+        ust = None
+        if self.accept(":"):
+            while self.at("public", "private", "protected", "virtual"):
+                self.nxt()
+            ust = self.ident("üst sınıf adı")
+            if self.at(","):
+                raise CppError(line, "birden çok üst sınıf desteklenmiyor")
+            if ust not in self.siniflar:
+                raise CppError(line, f"üst sınıf '{ust}' bu dosyada tanımlı değil")
+        ac = self.expect("{").line
+        c = N("sinif", line, name=ad, ust=ust, alan=[], yontem=[], kurucu=[])
+        while not self.at("}"):
+            t = self.peek()
+            if t.k == "eof":
+                raise CppError(ac, f"{ad} sınıfının '{{' işareti kapanmamış")
+            if t.v in ("public", "private", "protected") and self.peek(1).v == ":":
+                self.nxt()
+                self.nxt()
+                continue
+            if self.accept(";"):
+                continue
+            if t.v == "enum":
+                self.ek.append(self.enum())
+                continue
+            if t.v in ("struct", "class") and self.peek(2).v in ("{", ":"):
+                self.sinif(self.ek)
+                continue
+            if t.v in ("friend", "operator", "template", "typedef", "using"):
+                raise CppError(t.line, f"sınıf içinde '{t.v}' desteklenmiyor")
+            while self.at("virtual", "explicit"):
+                self.nxt()
+            t = self.peek()
+            if t.v == "~":
+                self.nxt()
+                self.nxt()
+                self.function(dict(t="void", const=False, ref=False), ad, t.line, kurucu=True)
+                continue
+            if t.v == ad and self.peek(1).v == "(":
+                self.nxt()
+                f = self.function(dict(t="void", const=False, ref=False), ad, t.line, kurucu=True)
+                if f is not None:
+                    c.kurucu.append(f)
+                continue
+            if not self.is_type_at():
+                raise CppError(t.line, f"sınıf içinde beklenmeyen '{t.v}'")
+            ty = self.parse_type()
+            nt = self.peek()
+            if nt.v == "operator":
+                raise CppError(nt.line, "operator tanımı desteklenmiyor; adı olan bir yöntem yazın")
+            nm = self.ident("üye adı")
+            if self.at("("):
+                c.yontem.append(self.function(ty, nm, nt.line))
+            else:
+                c.alan.append(self.decl_rest(ty, nm, nt.line))
+                self.expect(";")
+        self.nxt()
+        items.append(c)
+        if typedef:
+            ad2 = self.ident("tür adı")
+            if ad2 != ad:
+                self.takma[ad2] = dict(t=("cls", ad))
+        elif self.peek().k == "id":                           # struct {...} nesne;
+            nt = self.peek()
+            items.append(self.decl_rest(dict(t=("cls", ad), const=False, ref=False), self.ident(), nt.line))
+        self.expect(";")
 
     def enum(self):
         line = self.nxt().line
-        self.accept("class")
+        sinifli = bool(self.accept("class") or self.accept("struct"))
         name = self.ident("enum adı") if self.peek().k == "id" else None
         if name:
             self.enum_types.add(name)
+        if self.accept(":"):
+            self.parse_type()
         self.expect("{")
         vals, v = [], 0
         while not self.at("}"):
@@ -329,16 +554,27 @@ class Parser:
                 break
         self.expect("}")
         self.expect(";")
-        return N("enum", line, name=name, vals=vals)
+        return N("enum", line, name=name, vals=vals, sinifli=sinifli)
 
-    def function(self, ty, name, line):
+    def parametreler(self):
         self.expect("(")
         params = []
         if self.at("void") and self.peek(1).v == ")":
             self.nxt()
         while not self.at(")"):
             pt = self.parse_type()
-            pn = self.ident("parametre adı") if self.peek().k == "id" else f"_p{len(params)}"
+            if self.at("(") and self.peek(1).v == "*":            # void (*geri)(int): fonksiyon parametresi
+                self.nxt()
+                self.nxt()
+                pn = self.ident("parametre adı")
+                self.expect(")")
+                self.expect("(")
+                while not self.at(")"):
+                    self.nxt()
+                self.nxt()
+                pt = dict(pt, t="auto")
+            else:
+                pn = self.ident("parametre adı") if self.peek().k == "id" else f"_p{len(params)}"
             arr = False
             while self.accept("["):
                 arr = True
@@ -352,12 +588,33 @@ class Parser:
             if not self.accept(","):
                 break
         self.expect(")")
+        return params
+
+    def function(self, ty, name, line, kurucu=False):
+        params = self.parametreler()
+        while self.at("const", "override", "noexcept", "final"):
+            self.nxt()
+        ilk = []
+        if kurucu and self.accept(":"):                           # başlatma listesi: kP(p), kI{i}, Ust(x)
+            while True:
+                t = self.peek()
+                ad = self.ident("üye adı")
+                ayrac = ")" if self.accept("(") else "}"
+                if ayrac == "}":
+                    self.expect("{")
+                ilk.append((ad, self.args_until(ayrac), t.line))
+                if not self.accept(","):
+                    break
+        if self.accept("="):                                      # = 0, = default, = delete
+            v = self.nxt().v
+            self.expect(";")
+            return N("func", line, name=name, ret=ty, params=params, ilk=ilk, body=N("block", line, body=[])) if v in ("default", "0") else N("proto", line, name=name, ret=ty, params=params, ilk=[])
         if self.accept(";"):
-            return N("proto", line, name=name, ret=ty, params=params)
+            return N("proto", line, name=name, ret=ty, params=params, ilk=ilk)
         if not self.at("{"):
             raise CppError(self.peek().line, f"{name}() gövdesi '{{' ile başlamalı")
         body = self.block()
-        return N("func", line, name=name, ret=ty, params=params, body=body)
+        return N("func", line, name=name, ret=ty, params=params, ilk=ilk, body=body)
 
     def decl_rest(self, ty, name, line):
         """ad'dan sonrası: [boyut] [= ilk] [(args)] {, ad ...}"""
@@ -370,7 +627,7 @@ class Parser:
             init, ctor = None, None
             if self.accept("="):
                 init = self.init_list() if self.at("{") else self.expr_assign()
-            elif self.at("(") and ty["t"] in DEV_TYPES:
+            elif self.at("("):
                 self.nxt()
                 ctor = self.args_until(")")
             elif self.at("{") and not dims:
@@ -379,6 +636,8 @@ class Parser:
             if not self.accept(","):
                 break
             line = self.peek().line
+            while self.at("*", "&"):
+                self.nxt()
             name = self.ident("ad")
         return N("decl", line, ty=ty, items=items)
 
@@ -395,7 +654,7 @@ class Parser:
     def args_until(self, close):
         args = []
         while not self.at(close):
-            args.append(self.expr_assign())
+            args.append(self.init_list() if self.at("{") else self.expr_assign())
             if not self.accept(","):
                 break
         self.expect(close)
@@ -480,7 +739,12 @@ class Parser:
                 if self.is_type_at():
                     ty = self.parse_type()
                     nm = self.peek()
-                    init = self.decl_rest(ty, self.ident(), nm.line)
+                    ad = self.ident()
+                    if self.accept(":"):                          # for (double x : liste)
+                        e = self.init_list() if self.at("{") else self.expr()
+                        self.expect(")")
+                        return N("foreach", t.line, ty=ty, name=ad, e=e, body=self.stmt_body())
+                    init = self.decl_rest(ty, ad, nm.line)
                 else:
                     init = N("exprs", t.line, es=self.expr_list())
             self.expect(";")
@@ -505,7 +769,7 @@ class Parser:
             return N(v, t.line)
         if v == "return":
             self.nxt()
-            e = None if self.at(";") else self.expr()
+            e = None if self.at(";") else self.init_list() if self.at("{") else self.expr()
             self.expect(";")
             return N("return", t.line, e=e)
         if v == "waitUntil" and self.peek(1).v == "(":
@@ -518,6 +782,13 @@ class Parser:
         if v == "else":
             raise CppError(t.line, "'else' eşi olan bir 'if' olmadan kullanılmış")
         self.unsupported(t)
+        if v == "delete":                                         # bellek yönetimi simülasyonda gerekmez
+            self.nxt()
+            if self.accept("["):
+                self.expect("]")
+            self.expr()
+            self.expect(";")
+            return None
         if self.is_type_at():
             ty = self.parse_type()
             nm = self.peek()
@@ -575,7 +846,7 @@ class Parser:
         lhs = self.expr_ternary()
         if self.peek().k == "op" and self.peek().v in ASSIGN_OPS:
             op = self.nxt()
-            rhs = self.expr_assign()
+            rhs = self.init_list() if self.at("{") else self.expr_assign()
             return N("assign", op.line, op=op.v, l=lhs, r=rhs)
         return lhs
 
@@ -609,7 +880,13 @@ class Parser:
             self.nxt()
             return N("incdec", t.line, op=t.v, e=self.expr_unary(), prefix=True)
         if t.k == "op" and t.v in ("*", "&"):
-            raise CppError(t.line, f"işaretçi / adres işleci '{t.v}' bu simülasyonda desteklenmiyor")
+            self.nxt()
+            return N("adres", t.line, op=t.v, e=self.expr_unary())
+        if t.k == "id" and t.v == "new":
+            self.nxt()
+            ty = self.parse_type()
+            a = self.args_until(")") if self.accept("(") else self.init_list().vals if self.at("{") else []
+            return N("yeni", t.line, ty=ty, args=a)
         if t.k == "op" and t.v == "(" and self.is_type_at(1):
             k = 1
             while self.peek(k).k == "id" or self.peek(k).v == "::":
@@ -664,6 +941,16 @@ class Parser:
 
     def primary(self):
         t = self.nxt()
+        if t.v == "[" and t.k == "op":                            # [&](double x) { ... }
+            while not self.at("]") and self.peek().k != "eof":
+                self.nxt()
+            self.expect("]")
+            params = self.parametreler() if self.at("(") else []
+            self.accept("mutable")
+            ret = dict(t="auto", const=False, ref=False)
+            if self.accept("->"):
+                ret = self.parse_type()
+            return N("lambda", t.line, ret=ret, params=params, body=self.block())
         if t.k == "num":
             v = t.v.rstrip("uUlL")
             if v.lower().startswith("0x"):
@@ -683,6 +970,8 @@ class Parser:
                 return N("bool", t.line, v=t.v == "true")
             if t.v in ("nullptr", "NULL"):
                 return N("num", t.line, v=0, isint=True)
+            if t.v in self.siniflar and self.at("{"):                 # Poz{1, 2}
+                return N("yeni", t.line, ty=dict(t=("cls", t.v)), args=self.init_list().vals)
             parts = [t.v]
             while self.at("::"):
                 self.nxt()
@@ -706,6 +995,7 @@ class Gen:
     """Sözdizimi ağacı -> Python kaynak metni + satır eşlemesi. Ad ve tür denetimleri burada (derleme anı)."""
 
     def __init__(self, ns_names):
+        self.tut = []                               # kapsam sözlükleri yaşasın (id() yeniden kullanılmasın)
         self.ns_names = ns_names                    # API adları (forward, PORT1, wait, fabs ...)
         self.lines = []                             # (girinti, metin, c++ satırı)
         self.globals = {}                           # ad -> tür
@@ -714,7 +1004,17 @@ class Gen:
         self.loops = []                             # ("for", adım ifadeleri) | ("while",) | ("do", koşul) | ("switch", bayrak)
         self.uniq = 0
         self.assigned_globals = None
+        self.assigned_nonlocal = set()
         self.cur_func = None
+        self.siniflar = {}                          # ad -> dict(ust, alan {ad: tür sözlüğü}, statik {ad}, yontem {ad: [düğüm]}, kurucu [düğüm])
+        self.enumlar = {}                           # enum adı -> {değer adı: python adı}
+        self.asiri = {}                             # aynı adlı fonksiyonlar: ad -> [düğüm]
+        self.sinif = None                           # gövdesi çevrilen sınıf
+        self.sinir = 0                              # lambda gövdesinin ilk kapsamı (dışarıdakiler nonlocal)
+        self.adlar = {}                             # (kapsam kimliği, ad) -> python adı (iç kapsamda aynı ad, static)
+        self.statik_ad = set()
+        self.statikler = []                         # static yerel değişkenlerin ilk değerleri
+        self.ind = 0
 
     # --- çıktı
     def emit(self, ind, text, line):
@@ -729,13 +1029,180 @@ class Gen:
 
     @staticmethod
     def safe(name):
-        return name + "_" if name in PY_RESERVED or name.startswith("__v") else name
+        return name + "_" if name in PY_RESERVED or name.startswith("__v") else name if ad_uygun(name) else f"__v_u_{name}"
+
+    # --- sınıflar
+    def soy(self, ad):
+        while ad:
+            c = self.siniflar[ad]
+            yield ad, c
+            ad = c["ust"]
+
+    def alan(self, cls, ad):
+        """(tür sözlüğü, statikse sınıf adı)"""
+        for k, c in self.soy(cls):
+            if ad in c["alan"]:
+                return c["alan"][ad], k if ad in c["statik"] else None
+        return None, None
+
+    def yontem(self, cls, ad):
+        for _, c in self.soy(cls):
+            if ad in c["yontem"]:
+                return c["yontem"][ad]
+        return None
+
+    def uye_yok(self, cls, ad, line):
+        L = [a for _, c in self.soy(cls) for a in (*c["alan"], *c["yontem"])]
+        o = difflib.get_close_matches(ad, L, 1)
+        raise CppError(line, f"'{cls}' sınıfında '{ad}' yok" + (f" (bunu mu demek istediniz: {o[0]}?)" if o else ""))
+
+    def coz(self, aday, args, line, ad):
+        """Aynı adlı fonksiyonlardan argüman sayısına ve türüne uyanı seç."""
+        uy = [f for f in aday if len([p for p in f.params if p["default"] is None]) <= len(args) <= len(f.params)]
+        if not uy:
+            f = aday[0]
+            n0, n1 = len([p for p in f.params if p["default"] is None]), len(f.params)
+            raise CppError(line, f"{ad}() {n0}{'-' + str(n1) if n0 != n1 else ''} argüman bekliyor, {len(args)} verildi")
+        if len(uy) == 1:
+            return uy[0]
+        T = [None if a.kind in ("init", "lambda") else self.ex(a)[1] for a in args]
+
+        def ceza(f):
+            c = 0
+            for p, t in zip(f.params, T):
+                c += 0 if t in (None, "obj") or p["t"] in (t, "auto") else 1 if t in ("int", "double", "bool") and p["t"] in ("int", "double", "bool") else 50
+            return c
+        return min(uy, key=ceza)
+
+    def arglar(self, fn, args, ad):
+        out = []
+        for p, a in zip(fn.params, args):
+            if p["ref"] and not p["const"] and p["t"] in ("int", "double", "bool") and a.kind not in ("name", "member", "index"):
+                raise CppError(a.line, f"{ad}(): '{p['name']}' referans parametresine değişken verilmeli")
+            out.append(self.ex(a)[0] if p["arr"] else self.deger(a, p))
+        return ", ".join(out)
+
+    def deger(self, n, ty):
+        """n ifadesi ty türünde bir yere konuyor: dönüşüm, { ... } ve değer kopyası."""
+        t = ty["t"]
+        if n.kind == "init":
+            return self.listeden(n.vals, ty, n.line)
+        e, et = self.ex(n)
+        if isinstance(t, tuple) or t == "auto" and isinstance(et, tuple):
+            if ty.get("ptr") or ty.get("ref") or n.kind not in ("name", "member", "index") or et == ("cls_ptr",):
+                return e
+            return f"__v_kopya({e})"
+        return self.conv(e, et, t)
+
+    def listeden(self, vals, ty, line):
+        t = ty["t"]
+        if isinstance(t, tuple) and t[0] == "cls":
+            return self.kur(t[1], vals, line)
+        if isinstance(t, tuple) and t[0] == "arr":
+            ic = ty.get("ic") or dict(t=t[1])
+            L = [self.deger(v, ic) for v in vals]
+            if ty.get("n") is not None:
+                n = self.sabit(ty["n"], line)
+                L += [self.varsayilan(ic, line) for _ in range(n - len(L))]
+            return "[" + ", ".join(L) + "]"
+        if t in DEV_TYPES:
+            return f"{t}({', '.join(self.ex(v)[0] for v in vals)})"
+        if len(vals) > 1:
+            raise CppError(line, "tek değer alan bir değişkene birden çok değer verilmiş")
+        return self.deger(vals[0], ty) if vals else self.varsayilan(ty, line)
+
+    def sabit(self, n, line):
+        try:
+            return int(eval(_derle(self.ex(n)[0]), {"__builtins__": {}}, dict(self.const_vals)))
+        except CppError:
+            raise
+        except Exception:
+            raise CppError(line, "dizi boyutu sabit bir tamsayı olmalı") from None
+
+    def varsayilan(self, ty, line):
+        t = ty["t"]
+        if ty.get("ptr") or ty.get("islev"):
+            return "None"
+        if isinstance(t, tuple):
+            if t[0] == "cls":
+                return self.kur(t[1], [], line)
+            return self.listeden([], ty, line)
+        if t in DEV_TYPES:
+            return f"{t}()"
+        return {"int": "0", "double": "0.0", "bool": "False", "string": "''"}.get(t, "None")
+
+    def kur(self, cls, args, line):
+        """Nesne oluştur."""
+        c = self.siniflar.get(cls)
+        if c is None:
+            raise CppError(line, f"'{cls}' sınıfı tanımlı değil")
+        ad = self.safe(cls)
+        if len(args) == 1 and args[0].kind != "init" and self.ex(args[0])[1] == ("cls", cls):
+            return f"__v_kopya({self.ex(args[0])[0]})"
+        if c["kurucu"]:
+            f = self.coz(c["kurucu"], args, line, cls)
+            return f"{ad}().{f.py}({self.arglar(f, args, cls)})"
+        if not args:
+            return f"{ad}()"
+        A = [(k, t) for _, x in reversed(list(self.soy(cls))) for k, t in x["alan"].items() if k not in x["statik"]]
+        if len(args) > len(A):
+            raise CppError(line, f"{cls} {len(A)} alanlı ama {len(args)} değer verilmiş")
+        return f"__v_doldur({ad}(), ({''.join(repr(self.safe(k)) + ', ' for k, _ in A[:len(args)])}), ({''.join(self.deger(v, t) + ', ' for v, (_, t) in zip(args, A))}))"
+
+    def sinif_yaz(self, s):
+        """Sınıfın Python karşılığı: alanlar __init__'te varsayılan değerini alır, kurucular ayrı yöntemdir."""
+        c = self.siniflar[s.name]
+        self.sinif = s.name
+        # sınıf "_" adıyla yazılır: Python, adı yalnız "_" olan sınıfta __v_ ile başlayan adları değiştirmez
+        self.emit(0, f"class _{'(' + self.safe(s.ust) + ')' if s.ust else ''}:", s.line)
+        self.emit(1, "__v_sinif = True", s.line)
+        self.emit(1, f"__v_ptr = ({''.join(repr(self.safe(k)) + ', ' for _, x in self.soy(s.name) for k, t in x['alan'].items() if t.get('ptr') or t.get('ref'))})", s.line)
+        self.emit(1, f"def __init__({BEN}):", s.line)
+        self.scopes, self.cur_func, self.assigned_globals = [{}], N("func", s.line, name=s.name, ret=dict(t="void")), set()
+        if s.ust:
+            self.emit(2, f"{self.safe(s.ust)}.__init__({BEN})", s.line)
+        for d in s.alan:
+            for it in d.items:
+                if it["name"] not in c["statik"]:
+                    self.emit(2, f"{BEN}.{self.safe(it['name'])} = {'None' if d.ty.get('ref') and it['init'] is None else self.ilk_deger(d.ty, it)}", it["line"])
+        self.emit(2, "pass", s.line)
+        self.scopes, self.cur_func, self.assigned_globals = [], None, None
+        for f in c["kurucu"] + [f for L in c["yontem"].values() for f in L]:
+            self.function(f, 1)
+        self.emit(0, f"{self.safe(s.name)} = _", s.line)
+        self.sinif = None
+
+    def ilk_deger(self, ty, it):
+        line = it["line"]
+        if it["dims"]:
+            return self.array_value(it["init"], it["dims"], ty, line)
+        if it["init"] is not None:
+            return self.deger(it["init"], ty)
+        if it["ctor"] is not None:
+            t = ty["t"]
+            if isinstance(t, tuple) and t[0] == "arr":                    # vector<double> v(10, 0.0)
+                a = it["ctor"]
+                if len(a) == 1 and self.ex(a[0])[1] == t:
+                    return f"__v_kopya({self.ex(a[0])[0]})"
+                ic = ty.get("ic") or dict(t=t[1])
+                v = self.deger(a[1], ic) if len(a) > 1 else self.varsayilan(ic, line)
+                return f"__v_dizi({self.ex(a[0])[0]}, {v})" if a else "[]"
+            return self.listeden(it["ctor"], ty, line)
+        if ty.get("ref"):
+            raise CppError(line, f"referans '{it['name']}' tanımlanırken bir değişkene bağlanmalı")
+        return self.varsayilan(ty, line)
 
     # --- adlar
     def lookup(self, name):
         for sc in reversed(self.scopes):
             if name in sc:
                 return sc[name], "local"
+        if self.sinif:
+            t, _ = self.alan(self.sinif, name)
+            if t is not None:
+                return t["t"], "uye"
+            if self.yontem(self.sinif, name):
+                return "func", "uye"
         if name in self.globals:
             return self.globals[name], "global"
         if name in getattr(self, "pre_globals", {}) and self.cur_func is not None:
@@ -753,13 +1220,24 @@ class Gen:
         if not self.scopes and name in self.funcs:
             raise CppError(line, f"'{name}' bir fonksiyonun adı")
         sc[name] = ty
+        if self.scopes and any(name in x for x in self.scopes[:-1]):      # iç kapsamda aynı ad: dıştaki değişken ezilmesin
+            self.uniq += 1
+            self.adlar[id(sc), name] = f"__v_{name}_{self.uniq}"
+            self.tut.append(sc)
+
+    def py_ad(self, name):
+        for sc in reversed(self.scopes):
+            if name in sc:
+                return self.adlar.get((id(sc), name)) or self.safe(name)
+        return self.safe(name)
 
     def undefined(self, name, line):
-        import difflib
         names = set(self.globals) | set(self.funcs) | set(self.ns_names) | set(getattr(self, "pre_globals", {}))
         for sc in self.scopes:
             names |= set(sc)
         oneri = difflib.get_close_matches(name, names, 1)
+        if name in ("Drivetrain", "Competition", "Brain", "Controller1", "DrivetrainInertial", "chassis"):
+            raise CppError(line, f"'{name}' bu dosyada tanımlı değil. Tanımı başka bir dosyadaysa (ör. robot-config.cpp) o satırları bu kodun başına yapıştırın")
         raise CppError(line, f"'{name}' tanımlı değil" + (f" (bunu mu demek istediniz: {oneri[0]}?)" if oneri else ""))
 
     # --- ifadeler: (python metni, tür)
@@ -775,6 +1253,14 @@ class Gen:
             return self.name(n)
         if k == "member":
             o, ot = self.ex(n.o)
+            if isinstance(ot, tuple) and ot[0] == "cls":
+                t, st = self.alan(ot[1], n.name)
+                if t is not None:
+                    return (f"{self.safe(st)}" if st else o) + f".{self.safe(n.name)}", t["t"]
+                y = self.yontem(ot[1], n.name)
+                if y:
+                    return f"{o}.{y[0].py}", "func"
+                self.uye_yok(ot[1], n.name, n.line)
             self.check_member(n, ot)
             return f"{o}.{n.name}", self.member_type(ot, n.name)
         if k == "index":
@@ -813,34 +1299,131 @@ class Gen:
                 return f"__v_float({e})", "double"
             return e, n.ty
         if k == "assign":
-            raise CppError(n.line, "atama bir ifadenin içinde kullanılmış (ayrı bir satırda yapın; karşılaştırma için '==')")
+            return self.ic_atama(n)
         if k == "incdec":
-            raise CppError(n.line, f"'{n.op}' bir ifadenin içinde kullanılmış (ayrı bir satırda yapın: i++; )")
+            ls, lt = self.target(n.e)
+            self.check_const(n.e)
+            op, ters = ("+", "-") if n.op == "++" else ("-", "+")
+            e = self.ata(n.e, ls, f"{ls} {op} 1")
+            return (e if n.prefix else f"({e} {ters} 1)"), lt
+        if k == "lambda":
+            return self.lambda_(n), "func"
+        if k == "yeni":
+            if n.ty["t"] in DEV_TYPES:
+                return f"{n.ty['t']}({', '.join(self.ex(a)[0] for a in n.args)})", n.ty["t"]
+            return self.listeden(n.args, n.ty, n.line), n.ty["t"]
+        if k == "adres":
+            e, t = self.ex(n.e)
+            if t in ("int", "double", "bool", "string"):
+                raise CppError(n.line, f"sayı işaretçisi ('{n.op}') desteklenmiyor; değeri return ile döndürün")
+            return e, t
         if k == "init":
             raise CppError(n.line, "{ ... } yalnız dizi tanımlarken kullanılabilir")
         raise CppError(n.line, f"desteklenmeyen ifade ({k})")
 
+    def ata(self, hedef, ls, deger):
+        """İfade içinde atama: değeri de verir."""
+        if hedef.kind == "index":
+            return f"__v_ata({self.ex(hedef.o)[0]}, {self.ex(hedef.i)[0]}, {deger})"
+        if "." in ls:
+            o, _, ad = ls.rpartition(".")
+            return f"__v_uye_ata({o}, {ad!r}, {deger})"
+        return f"({ls} := {deger})"
+
+    def ic_atama(self, n):
+        ls, lt = self.target(n.l)
+        self.check_const(n.l)
+        if n.op == "=":
+            v = self.deger(n.r, dict(t=lt))
+        else:
+            vs, vt = self.binop(N("bin", n.line, op=n.op[:-1], l=n.l, r=n.r))
+            v = self.conv(vs, vt, lt)
+        return self.ata(n.l, ls, v), lt
+
+    def kosul(self, n):
+        if n.kind == "assign" and n.op == "=":
+            raise CppError(n.line, "koşulda '=' kullanılmış; karşılaştırma için '==' yazın")
+        return self.ex(n)[0]
+
+    def lambda_(self, n):
+        """Lambda, kullanıldığı deyimden önce adlı bir iç fonksiyon olarak yazılır."""
+        self.uniq += 1
+        ad = f"__v_l{self.uniq}"
+        eski = self.cur_func, self.loops, self.assigned_globals, self.assigned_nonlocal, self.sinir, self.ind
+        ind = self.ind
+        self.cur_func, self.loops, self.assigned_globals, self.assigned_nonlocal = N("func", n.line, name="lambda", ret=n.ret), [], set(), set()
+        self.sinir = len(self.scopes)
+        self.scopes.append({})
+        P = []
+        for p in n.params:
+            self.declare(p["name"], ("arr", p["t"]) if p["arr"] else p["t"], n.line)
+            P.append(self.py_ad(p["name"]))
+        self.emit(ind, f"def {ad}({', '.join(P)}):", n.line)
+        mark = len(self.lines)
+        self.stmts(ind + 1, n.body.body)
+        for kelime, ks in (("global", self.assigned_globals), ("nonlocal", self.assigned_nonlocal)):
+            if ks:
+                self.lines.insert(mark, (ind + 1, f"{kelime} " + ", ".join(sorted(ks)), n.line))
+        self.scopes.pop()
+        dis = {a for a in self.assigned_nonlocal if a not in self.yerel_adlar(eski[4])} if eski[4] else set()
+        g = self.assigned_globals
+        self.cur_func, self.loops, self.assigned_globals, self.assigned_nonlocal, self.sinir, self.ind = eski
+        self.assigned_nonlocal |= dis
+        if self.assigned_globals is not None:
+            del g
+        return ad
+
+    def yerel_adlar(self, bas):
+        return {self.adlar.get((id(sc), a)) or self.safe(a) for sc in self.scopes[bas:] for a in sc}
+
     def name(self, n):
         parts = n.parts
+        if n.parts[-2:-1] == ["ledState"] and n.parts[-1] in ("on", "off"):
+            return str(n.parts[-1] == "on"), "bool"
         while len(parts) > 1 and parts[0] in NAMESPACES:
             parts = parts[1:]
         if len(n.parts) >= 2 and n.parts[-2] == "rotationUnits" and n.parts[-1] == "rev":
             return "turns", "obj"
         if parts == ["task", "sleep"] or parts == ["this_thread", "sleep_for"]:
             return "__v_sleep_ms", "func"
+        if parts in (["this_thread", "yield"], ["task", "yield"]):
+            return "__v_tick", "func"
+        if parts == ["task", "stop"]:
+            return "__v_gorev_dur", "func"
         if len(parts) > 1:
-            if parts[0] in ("this_thread", "task", "thread"):
-                raise CppError(n.line, f"{'::'.join(parts)}: çoklu görev (thread/task) bu simülasyonda henüz desteklenmiyor")
+            if parts[-2] in self.enumlar and parts[-1] in self.enumlar[parts[-2]]:
+                return self.enumlar[parts[-2]][parts[-1]], "int"
+            if parts[0] in self.siniflar and len(parts) == 2:
+                t, st = self.alan(parts[0], parts[1])
+                if t is not None and st:
+                    return f"{self.safe(st)}.{self.safe(parts[1])}", t["t"]
+                y = self.yontem(parts[0], parts[1])
+                if y:
+                    return f"{self.safe(parts[0])}.{y[0].py}", "func"
+                if self.lookup(parts[1])[1] == "global" and parts[1] in self.consts:          # sınıf içinde tanımlı enum: K::DEGER
+                    return self.safe(parts[1]), "int"
+                self.uye_yok(parts[0], parts[1], n.line)
             raise CppError(n.line, f"'{'::'.join(n.parts)}' anlaşılmadı")
         name = parts[0]
+        if name == "this" and self.sinif:
+            return BEN, ("cls", self.sinif)
         ty, where = self.lookup(name)
+        if where == "uye":
+            if ty == "func":
+                return f"{BEN}.{self.yontem(self.sinif, name)[0].py}", "func"
+            st = self.alan(self.sinif, name)[1]
+            return f"{self.safe(st) if st else BEN}.{self.safe(name)}", ty
         if where is None:
+            if name in self.siniflar:
+                return self.safe(name), "sinif"
             if name in UNSUPPORTED:
                 raise CppError(n.line, f"{UNSUPPORTED[name]} bu simülasyonda desteklenmiyor")
             self.undefined(name, n.line)
         if where == "api":
             return f"__v_api_{name}" if name in PY_RESERVED else name, ty
-        return self.safe(name), ty
+        if where == "func":
+            return self.funcs[name].py, ty
+        return self.py_ad(name), ty
 
     def member_type(self, ot, name):
         if ot == "brain":
@@ -848,7 +1431,6 @@ class Gen:
         return "obj"
 
     def check_member(self, n, ot):
-        import difflib
         if ot == "string":
             return
         cls = None
@@ -874,18 +1456,37 @@ class Gen:
 
     def call(self, n):
         f = n.f
-        if f.kind == "name" and len(f.parts) == 1 and f.parts[0] in self.funcs and self.lookup(f.parts[0])[1] == "func":
-            fn = self.funcs[f.parts[0]]
-            need = [p for p in fn.params if p["default"] is None]
-            if not len(need) <= len(n.args) <= len(fn.params):
-                raise CppError(n.line, f"{f.parts[0]}() {len(need)}{'-' + str(len(fn.params)) if len(need) != len(fn.params) else ''} argüman bekliyor, {len(n.args)} verildi")
-            args = []
-            for p, a in zip(fn.params, n.args):
-                s, t = self.ex(a)
-                if p["ref"] and not p["const"] and p["t"] in ("int", "double", "bool") and a.kind != "name":
-                    raise CppError(n.line, f"{f.parts[0]}(): '{p['name']}' referans parametresine değişken verilmeli")
-                args.append(self.conv(s, t, p["t"]) if not p["arr"] else s)
-            return f"{self.safe(f.parts[0])}({', '.join(args)})", fn.ret["t"]
+        if f.kind == "name":
+            p = f.parts
+            while len(p) > 1 and p[0] in NAMESPACES:
+                p = p[1:]
+            if len(p) == 1:
+                w = self.lookup(p[0])
+                if w == ("func", "func"):
+                    fn = self.coz(self.asiri[p[0]], n.args, n.line, p[0])
+                    return f"{fn.py}({self.arglar(fn, n.args, p[0])})", fn.ret["t"]
+                if w == ("func", "uye"):
+                    fn = self.coz(self.yontem(self.sinif, p[0]), n.args, n.line, p[0])
+                    return f"{BEN}.{fn.py}({self.arglar(fn, n.args, p[0])})", fn.ret["t"]
+                if w[1] is None and p[0] in self.siniflar:
+                    return self.kur(p[0], n.args, n.line), ("cls", p[0])
+            elif len(p) == 2 and p[0] in self.siniflar:                       # Foo::yontem(...)
+                y = self.yontem(p[0], p[1])
+                if y:
+                    fn = self.coz(y, n.args, n.line, p[1])
+                    a = self.arglar(fn, n.args, p[1])
+                    ben = [] if fn.ret.get("statik") else [BEN]
+                    return f"{self.safe(p[0])}.{fn.py}({', '.join(ben + ([a] if a else []))})", fn.ret["t"]
+        if f.kind == "member":
+            o, ot = self.ex(f.o)
+            if isinstance(ot, tuple) and ot[0] == "cls" and self.alan(ot[1], f.name)[0] is None:
+                y = self.yontem(ot[1], f.name)
+                if y is None:
+                    self.uye_yok(ot[1], f.name, n.line)
+                fn = self.coz(y, n.args, n.line, f.name)
+                return f"{o}.{fn.py}({self.arglar(fn, n.args, f.name)})", fn.ret["t"]
+            if isinstance(ot, tuple) and ot[0] == "arr":
+                return self.kap_yontemi(n, o, ot)
         fs, ft = self.ex(f)
         args = [self.ex(a)[0] for a in n.args]
         if f.kind == "member" and self.ex(f.o)[1] == "string":     # std::string yöntemleri
@@ -897,9 +1498,35 @@ class Gen:
             if f.name == "empty":
                 return f"(len({o}) == 0)", "bool"
             raise CppError(n.line, f"std::string için '{f.name}' desteklenmiyor")
-        if f.kind == "name" and ft in DEV_TYPES:            # motor(PORT1, ...) kurucu
+        if ft in ("int", "double", "bool", "string"):
+            raise CppError(n.line, "fonksiyon olmayan bir şey ( ) ile çağrılmış")
+        if f.kind == "name" and ft in DEV_TYPES and self.lookup(f.parts[-1])[1] == "api":            # motor(PORT1, ...) kurucu
             return f"{fs}({', '.join(args)})", f.parts[-1]
         return f"__v_c({fs}({', '.join(args)}))", "obj"
+
+    def kap_yontemi(self, n, o, ot):
+        """std::vector / std::array yöntemleri."""
+        ad, ic = n.f.name, dict(t=ot[1])
+        a = [self.deger(x, ic) if ad in ("push_back", "emplace_back", "insert") or k == 1 else self.ex(x)[0] for k, x in enumerate(n.args)]
+        if ad in ("push_back", "emplace_back") and len(a) == 1:
+            return f"{o}.append({a[0]})", "void"
+        if ad == "size":
+            return f"len({o})", "int"
+        if ad == "empty":
+            return f"(len({o}) == 0)", "bool"
+        if ad in ("front", "back"):
+            return f"{o}[{0 if ad == 'front' else -1}]", ot[1]
+        if ad == "at" and len(a) == 1:
+            return f"{o}[{a[0]}]", ot[1]
+        if ad == "pop_back":
+            return f"{o}.pop()", "void"
+        if ad == "clear":
+            return f"{o}.clear()", "void"
+        if ad == "resize" and a:
+            return f"__v_boyutla({o}, {a[0]}, {a[1] if len(a) > 1 else self.varsayilan(ic, n.line)})", "void"
+        if ad == "reserve":
+            return "None", "void"
+        raise CppError(n.line, f"std::vector için '{ad}' desteklenmiyor")
 
     def conv(self, s, t, target):
         """t türündeki değeri target türüne (C++ örtük dönüşümü)."""
@@ -939,7 +1566,19 @@ class Gen:
         """Atanabilir hedef: (python metni, tür, global ad?)"""
         if n.kind == "name":
             s, t = self.name(n)
+            if len(n.parts) > 1 and "." in s or n.parts == ["this"]:
+                return s, t
             ty, where = self.lookup(n.parts[-1])
+            if s in self.statik_ad:
+                if self.assigned_globals is not None:
+                    self.assigned_globals.add(s)
+                return s, t
+            if where == "local" and self.sinir:
+                if not any(n.parts[-1] in sc for sc in self.scopes[self.sinir:]):
+                    self.assigned_nonlocal.add(s)
+                return s, t
+            if where == "uye":
+                return s, t
             if where == "func" or where == "api":
                 raise CppError(n.line, f"'{n.parts[-1]}' değiştirilemez")
             if where == "global" and self.assigned_globals is not None:
@@ -961,11 +1600,11 @@ class Gen:
                 self.assign_stmt(ind, n.r)
                 rs, rt = self.target(n.r.l)
             else:
-                rs, rt = self.ex(n.r)
+                rs, rt = ("", "") if n.op == "=" else self.ex(n.r)
             ls, lt = self.target(n.l)
             self.check_const(n.l)
             if n.op == "=":
-                self.emit(ind, f"{ls} = {self.conv(rs, rt, lt)}", n.line)
+                self.emit(ind, f"{ls} = {self.conv(rs, rt, lt) if n.r.kind == 'assign' else self.deger(n.r, dict(t=lt, ptr=self.ptr_mi(n.l)))}", n.line)
             else:
                 b = n.op[:-1]
                 fake = N("bin", n.line, op=b, l=n.l, r=n.r if n.r.kind != "assign" else n.r.l)
@@ -979,6 +1618,17 @@ class Gen:
             return
         s, _ = self.ex(n)
         self.emit(ind, s, n.line)
+
+    def ptr_mi(self, n):
+        """Hedef bir işaretçi mi (kopyalanmaz)?"""
+        ad = n.parts[-1] if n.kind == "name" else n.name if n.kind == "member" else None
+        cls = self.sinif if n.kind == "name" else (self.ex(n.o)[1][1] if n.kind == "member" and isinstance(self.ex(n.o)[1], tuple) else None)
+        if n.kind == "name" and self.lookup(ad)[1] in ("local", "global"):
+            return ad in self.ptrler
+        t = self.alan(cls, ad)[0] if cls in self.siniflar else None
+        return bool(t and t.get("ptr"))
+
+    ptrler = frozenset()
 
     def check_const(self, n):
         if n.kind == "name":
@@ -1005,6 +1655,7 @@ class Gen:
 
     def stmt(self, ind, s):
         k = s.kind
+        self.ind = ind
         if k == "block":
             self.scopes.append({})
             for x in s.body:
@@ -1016,14 +1667,14 @@ class Gen:
             for e in s.es:
                 self.assign_stmt(ind, e)
         elif k == "if":
-            c, _ = self.ex(s.c)
+            c = self.kosul(s.c)
             self.emit(ind, f"if {c}:", s.line)
             self.body(ind + 1, s.a)
             if s.b is not None:
                 self.emit(ind, "else:", s.b.line)
                 self.body(ind + 1, s.b)
         elif k == "while":
-            c, _ = self.ex(s.c)
+            c = self.kosul(s.c)
             self.emit(ind, f"while {c}:", s.line)
             self.loops.append(("while",))
             self.body(ind + 1, s.body)
@@ -1036,6 +1687,23 @@ class Gen:
             self.loops.pop()
             self.emit(ind + 1, f"if not {c}:", s.cline)
             self.emit(ind + 2, "break", s.cline)
+        elif k == "foreach":
+            e, et = self.ex(s.e) if s.e.kind != "init" else (self.listeden(s.e.vals, dict(t=("arr", s.ty["t"])), s.line), ("arr", s.ty["t"]))
+            if not (isinstance(et, tuple) and et[0] == "arr"):
+                raise CppError(s.line, "aralıklı for bir dizi ya da std::vector ister")
+            t = et[1] if s.ty["t"] == "auto" else s.ty["t"]
+            self.scopes.append({})
+            self.declare(s.name, t, s.line)
+            v = self.py_ad(s.name)
+            kopya = isinstance(t, tuple) and not s.ty["ref"] and not s.ty.get("ptr")
+            mark = len(self.lines)
+            self.emit(ind, f"for {v} in list({'__v_kopya(' + e + ')' if kopya else e}):", s.line)
+            self.loops.append(("while",))
+            self.body(ind + 1, s.body)
+            self.loops.pop()
+            if s.ty["ref"] and not s.ty["const"] and not isinstance(t, tuple) and any(re.match(rf"\s*{re.escape(v)}\s*[-+*/%&|^<>]?=(?!=)", x) for _, x, _ in self.lines[mark + 1:]):
+                raise CppError(s.line, f"for (... &{s.name}) ile sayı değiştirmek desteklenmiyor; indisle yazın: v[i] = ...")
+            self.scopes.pop()
         elif k in ("for", "repeat"):
             self.scopes.append({})
             if k == "repeat":
@@ -1079,8 +1747,7 @@ class Gen:
             else:
                 if ret == "void":
                     raise CppError(s.line, f"{self.cur_func.name}() void: değer döndüremez")
-                e, t = self.ex(s.e)
-                self.emit(ind, f"return {self.conv(e, t, ret)}", s.line)
+                self.emit(ind, f"return {self.deger(s.e, self.cur_func.ret)}", s.line)
         elif k == "waituntil":
             c, _ = self.ex(s.c)
             self.emit(ind, f"while not {c}:", s.line)
@@ -1136,14 +1803,12 @@ class Gen:
 
     def array_value(self, init, dims, ty, line):
         """İlk değer listesi -> python liste metni (eksikler sıfırla dolar)."""
-        zero = "False" if ty == "bool" else ("0" if ty == "int" else "0.0")
         if not dims:
             if init is None:
-                return zero
-            if init.kind == "init":
+                return self.varsayilan(ty, line) if ty["t"] != "auto" else "0.0"
+            if init.kind == "init" and not isinstance(ty["t"], tuple) and ty["t"] not in DEV_TYPES:
                 raise CppError(line, "fazla iç içe { }")
-            s, t = self.ex(init)
-            return self.conv(s, t, ty)
+            return self.deger(init, ty)
         size = dims[0]
         vals = [] if init is None else (init.vals if init.kind == "init" else None)
         if vals is None:
@@ -1153,7 +1818,7 @@ class Gen:
         else:
             ns, nt = self.ex(size)
             try:
-                n = int(eval(ns, {"__builtins__": {}}, dict(self.const_vals)))
+                n = int(eval(_derle(ns), {"__builtins__": {}}, dict(self.const_vals)))
             except Exception:
                 raise CppError(line, "dizi boyutu sabit bir tamsayı olmalı") from None
             if len(vals) > n:
@@ -1167,25 +1832,36 @@ class Gen:
             name, line = it["name"], it["line"]
             if ty == "void":
                 raise CppError(line, f"'{name}' void türünde olamaz")
-            if ty in DEV_TYPES:
-                ctor = self.ns_names.get(ty)
-                args = it["ctor"]
-                if it["init"] is not None:
-                    s, t = self.ex(it["init"])
-                    val = s
-                else:
-                    val = f"{ty}({', '.join(self.ex(a)[0] for a in (args or []))})"
-                self.declare(name, ty, line)
-                self.emit(ind, f"{self.safe(name)} = {val}", line)
+            if d.ty.get("ptr"):
+                self.ptrler = self.ptrler | {name}
+            if d.ty.get("statik") and local and not it["dims"] and self.sinif is None:                      # static yerel: çağrılar arasında değerini korur
+                self.uniq += 1
+                py = f"__v_st{self.uniq}_{name}"
+                m = len(self.lines)
+                val = self.ilk_deger(d.ty, it)
+                t = d.ty["t"] if ty != "auto" else self.ex(it["init"])[1]
+                del self.lines[m:]
+                self.statikler.append((f"{py} = {val}", line))
+                self.declare(name, t, line)
+                self.adlar[id(self.scopes[-1]), name] = py
+                self.tut.append(self.scopes[-1])
+                self.statik_ad.add(py)
                 continue
             if it["dims"]:
-                val = self.array_value(it["init"], it["dims"], "double" if ty == "auto" else ty, line)
+                val = self.array_value(it["init"], it["dims"], d.ty, line)
                 vt = ("arr", ty)
                 for _ in it["dims"][1:]:
                     vt = ("arr", vt)
                 self.declare(name, vt, line)
-                self.emit(ind, f"{self.safe(name)} = {val}", line)
+                self.emit(ind, f"{self.py_ad(name)} = {val}", line)
                 continue
+            if isinstance(ty, tuple) or ty in DEV_TYPES or d.ty.get("ptr") or d.ty.get("islev"):
+                val = self.ilk_deger(d.ty, it)
+                self.declare(name, "obj" if ty == "auto" else ty, line)
+                self.emit(ind, f"{self.py_ad(name)} = {val}", line)
+                continue
+            if it["ctor"] is not None:                                            # double x(3);
+                it["init"] = N("init", line, vals=it["ctor"])
             if it["init"] is not None:
                 if it["init"].kind == "init":
                     vals = it["init"].vals
@@ -1195,7 +1871,9 @@ class Gen:
                 else:
                     s, t = self.ex(it["init"])
                 if ty == "auto":
-                    ty_ = t if t in ("int", "double", "bool", "string") else "obj"
+                    ty_ = "obj" if t in (None, "func", "void") else t
+                    if isinstance(t, tuple) and it["init"].kind in ("name", "member", "index") and not d.ty["ref"]:
+                        s = f"__v_kopya({s})"
                 else:
                     ty_ = ty
                 val = self.conv(s, t, ty_)
@@ -1208,12 +1886,12 @@ class Gen:
             if d.ty["const"] and not local:
                 self.consts.add(name)
                 try:
-                    self.const_vals[self.safe(name)] = eval(val, {"__builtins__": {}, "__v_int": int, "__v_float": float,
+                    self.const_vals[self.safe(name)] = eval(_derle(val), {"__builtins__": {}, "__v_int": int, "__v_float": float,
                                                                   "__v_bool": bool, "__v_idiv": _idiv, "__v_div": _div,
                                                                   "__v_imod": _imod}, dict(self.const_vals))
                 except Exception:
                     pass
-            self.emit(ind, f"{self.safe(name)} = {val}", line)
+            self.emit(ind, f"{self.py_ad(name)} = {val}", line)
 
     def prescan_globals(self, items, fn):
         """Fonksiyon gövdeleri çevrilirken globaller bilinmeli: tüm global tanımları (türüyle) önceden kaydet."""
@@ -1222,53 +1900,124 @@ class Gen:
         self._pre = True
         g = Gen(self.ns_names)
         g.funcs, g.consts, g.const_vals = self.funcs, set(), dict(self.const_vals)
+        g.siniflar, g.enumlar, g.asiri = self.siniflar, self.enumlar, self.asiri
         g.globals = dict(self.globals)
         for it in items:
             if it.kind == "decl":
                 g.decl(0, it, local=False)
         self.pre_globals = g.globals
+        self.ptrler = g.ptrler
         self.consts |= g.consts
         self.const_vals.update(g.const_vals)
 
-    def function(self, fn):
+    def function(self, fn, ind=0):
         self.cur_func = fn
         self.scopes = [{}]
-        params = []
+        self.sinir, self.assigned_nonlocal = 0, set()
+        yontem = self.sinif is not None and not fn.ret.get("statik")
+        params = [BEN] if yontem else []
+        eski_ptr = self.ptrler
+        self.ptrler = self.ptrler - {p["name"] for p in fn.params} | {p["name"] for p in fn.params if p.get("ptr")}
         for p in fn.params:
             t = ("arr", p["t"]) if p["arr"] else p["t"]
             self.declare(p["name"], t, fn.line)
-            params.append(self.safe(p["name"]) + (f"={self.ex(p['default'])[0]}" if p["default"] is not None else ""))
+            params.append(self.safe(p["name"]) + (f"={self.deger(p['default'], p)}" if p["default"] is not None else ""))
         head = len(self.lines)
-        self.emit(0, f"def {self.safe(fn.name)}({', '.join(params)}):", fn.line)
+        if self.sinif is not None and not yontem:
+            self.emit(ind, "@staticmethod", fn.line)
+        self.emit(ind, f"def {fn.py}({', '.join(params)}):", fn.line)
         self.assigned_globals = set()
         mark = len(self.lines)
-        self.stmts(1, fn.body.body)
+        if yontem and fn in self.siniflar[self.sinif]["kurucu"]:
+            c = self.siniflar[self.sinif]
+            ilk = getattr(fn, "ilk", [])
+            if c["ust"] and self.siniflar[c["ust"]]["kurucu"]:
+                a = next((x[1] for x in ilk if x[0] == c["ust"]), [])
+                f = self.coz(self.siniflar[c["ust"]]["kurucu"], a, fn.line, c["ust"])
+                q = self.arglar(f, a, c["ust"])
+                self.emit(ind + 1, f"{self.safe(c['ust'])}.{f.py}({BEN}{', ' + q if q else ''})", fn.line)
+            for ad, a, line in ilk:
+                if ad == c["ust"]:
+                    continue
+                t = self.alan(self.sinif, ad)[0]
+                if t is None:
+                    self.uye_yok(self.sinif, ad, line)
+                self.emit(ind + 1, f"{BEN}.{self.safe(ad)} = {self.deger(a[0], t) if len(a) == 1 and not (isinstance(t['t'], tuple) or t['t'] in DEV_TYPES) or len(a) == 1 and (t.get('ptr') or t.get('ref')) else self.listeden(a, t, line)}", line)
+            for x in fn.body.body:
+                self.stmt(ind + 1, x)
+            self.emit(ind + 1, f"return {BEN}", fn.line)
+        else:
+            self.stmts(ind + 1, fn.body.body)
         if self.assigned_globals:
-            self.lines.insert(mark, (1, "global " + ", ".join(sorted(self.assigned_globals)), fn.line))
+            self.lines.insert(mark, (ind + 1, "global " + ", ".join(sorted(self.assigned_globals)), fn.line))
         for p in fn.params:                                     # değiştirilen skaler referans parametre
             if p["ref"] and not p["const"] and p["t"] in ("int", "double", "bool"):
                 nm = self.safe(p["name"])
                 if any(re.match(rf"\s*{re.escape(nm)}\s*[-+*/%&|^<>]?=(?!=)", t) for _, t, _ in self.lines[mark:]):
-                    raise CppError(fn.line, f"{fn.name}(): referans parametre '{p['name']}' değiştiriliyor; "
+                    raise CppError(fn.line, f"{fn.name}(): sayı türündeki referans parametre '{p['name']}' değiştiriliyor; "
                                             "bu simülasyonda desteklenmiyor (değeri return ile döndürün)")
         self.assigned_globals = None
         self.scopes = []
         self.cur_func = None
+        self.ptrler = eski_ptr
         return head
+
+    def topla(self, items):
+        """Fonksiyon ve sınıf imzaları: bildirimden önce kullanılabilsinler."""
+        def ayni(a, b):
+            return len(a.params) == len(b.params) and all(p["t"] == q["t"] for p, q in zip(a.params, b.params))
+
+        def ekle(L, f, ad, once):
+            f.py = once
+            for k, x in enumerate(L):
+                if ayni(x, f):
+                    if x.kind == "func" and f.kind == "func":
+                        raise CppError(f.line, f"{ad}() aynı parametrelerle iki kez tanımlanmış")
+                    if f.kind == "func":
+                        f.py, f.ret = x.py, dict(f.ret, statik=f.ret.get("statik") or x.ret.get("statik"))
+                        for p, q in zip(f.params, x.params):
+                            p["default"] = p["default"] if p["default"] is not None else q["default"]
+                        L[k] = f
+                    return
+            if L:
+                f.py = f"__v_{ad}_{len(L)}"
+            L.append(f)
+        for it in items:
+            if it.kind == "sinif":
+                if it.name in self.siniflar:
+                    raise CppError(it.line, f"'{it.name}' sınıfı iki kez tanımlanmış")
+                c = self.siniflar[it.name] = dict(ust=it.ust, alan={}, statik=set(), yontem={}, kurucu=[])
+                for d in it.alan:
+                    for x in d.items:
+                        t = d.ty
+                        for _ in x["dims"]:
+                            t = dict(t, t=("arr", t["t"]))
+                        c["alan"][x["name"]] = t
+                        if d.ty.get("statik"):
+                            c["statik"].add(x["name"])
+                for f in it.kurucu:
+                    ekle(c["kurucu"], f, it.name, "__v_kur")
+                for f in it.yontem:
+                    ekle(c["yontem"].setdefault(f.name, []), f, f.name, self.safe(f.name))
+            elif it.kind == "disari":
+                c = self.siniflar.get(it.sinif)
+                kur = it.f.name == it.sinif
+                L = c and (c["kurucu"] if kur else c["yontem"].get(it.f.name))
+                if not L or not any(ayni(x, it.f) for x in L):
+                    raise CppError(it.line, f"{it.sinif}::{it.f.name}() sınıfın içinde bu parametrelerle bildirilmemiş")
+                ekle(L, it.f, it.f.name, "")
+            elif it.kind in ("func", "proto"):
+                ekle(self.asiri.setdefault(it.name, []), it, it.name, self.safe(it.name))
+        for ad, L in self.asiri.items():
+            self.funcs[ad] = L[0]
+        for ad, L in [*self.asiri.items(), *((f"{k}::{a}", L) for k, c in self.siniflar.items() for a, L in [(k, c["kurucu"]), *c["yontem"].items()])]:
+            for f in L:
+                if f.kind == "proto" and not f.ret.get("sanal"):
+                    raise CppError(f.line, f"{ad}() bildirilmiş ama gövdesi yok")
 
     def program(self, items):
         self.consts, self.const_vals = set(), {}
-        # önce fonksiyon imzaları (bildirimden önce çağrılabilsinler)
-        for it in items:
-            if it.kind in ("func", "proto"):
-                old = self.funcs.get(it.name)
-                if old is not None and old.kind == "func" and it.kind == "func":
-                    raise CppError(it.line, f"{it.name}() iki kez tanımlanmış (aşırı yükleme desteklenmiyor)")
-                if old is None or it.kind == "func":
-                    self.funcs[it.name] = it
-        for name, it in self.funcs.items():
-            if it.kind == "proto":
-                raise CppError(it.line, f"{name}() bildirilmiş ama gövdesi yok")
+        self.topla(items)
         for it in (x for x in items if x.kind == "enum"):
             if it.kind == "enum":
                 v = 0
@@ -1276,27 +2025,87 @@ class Gen:
                     if e is not None:
                         s, _ = self.ex(e)
                         try:
-                            v = int(eval(s, {"__builtins__": {}}, dict(self.const_vals)))
+                            v = int(eval(_derle(s), {"__builtins__": {}}, dict(self.const_vals)))
                         except Exception:
                             raise CppError(it.line, "enum değeri sabit tamsayı olmalı") from None
-                    self.declare(n, "int", it.line)
-                    self.consts.add(n)
-                    self.const_vals[self.safe(n)] = v
-                    self.emit(0, f"{self.safe(n)} = {v}", it.line)
+                    py = f"__v_e_{it.name}_{n}" if it.sinifli else self.safe(n)
+                    if not it.sinifli:                                       # enum class değerleri yalnız Ad::Deger ile yazılır
+                        self.declare(n, "int", it.line)
+                        self.consts.add(n)
+                    self.enumlar.setdefault(it.name, {})[n] = py
+                    self.const_vals[py] = v
+                    self.emit(0, f"{py} = {v}", it.line)
                     v += 1
         # fonksiyonlar global değişkenlerden önce tanımlanır: globallerin ilk değeri fonksiyon çağırabilir
+        self.prescan_globals(items, None)
         for it in items:
-            if it.kind == "func":
-                self.prescan_globals(items, it)
+            if it.kind == "sinif":
+                self.sinif_yaz(it)
         for it in items:
             if it.kind == "func":
                 self.function(it)
+        dis = {(x.sinif, d["name"]): d for x in items if x.kind == "statik" for d in x.d.items}
+        for it in items:                                                     # statik üyeler
+            for d in it.alan if it.kind == "sinif" else ():
+                for x in d.items:
+                    if x["name"] in self.siniflar[it.name]["statik"]:
+                        x = dis.get((it.name, x["name"]), x)
+                        self.emit(0, f"{self.safe(it.name)}.{self.safe(x['name'])} = {self.ilk_deger(d.ty, x)}", x["line"])
+        for t, line in self.statikler:
+            self.emit(0, t, line)
         for it in items:
             if it.kind == "decl":
                 self.decl(0, it, local=False)
 
 
 # ============================================================================= çalışma zamanı yardımcıları
+def _derle(ifade):
+    """Derleme sırasında hesaplanan sabit ifade; aynı güvenlik denetiminden geçer."""
+    return derle(ifade.strip(), "<sabit>", "__v_", "eval")
+
+
+def _kopya(x):
+    """C++ değer kopyası: struct ve vector kopyalanır; cihazlar ve işaretçi alanlar paylaşılır."""
+    if type(x) is list:
+        return [_kopya(y) for y in x]
+    if getattr(type(x), "__v_sinif", False):
+        y = object.__new__(type(x))
+        y.__dict__.update({k: v if k in type(x).__v_ptr else _kopya(v) for k, v in x.__dict__.items()})
+        return y
+    return x
+
+
+def _doldur(o, adlar, degerler):
+    for a, v in zip(adlar, degerler):
+        setattr(o, a, v)
+    return o
+
+
+def _dizi(n, v):
+    if not 0 <= n <= 1_000_000:
+        raise VexError(f"vector boyutu geçersiz: {n}")
+    return [_kopya(v) for _ in range(n)]
+
+
+def _boyutla(L, n, v):
+    if n < len(L):
+        del L[n:]
+    else:
+        L.extend(_dizi(n - len(L), v))
+
+
+def _ata(o, i, v):
+    o[i] = v
+    return v
+
+
+def _uye_ata(o, ad, v):
+    if not ad_uygun(ad, "__v_"):
+        raise VexError(f"'{ad}' değiştirilemez")
+    setattr(o, ad, v)
+    return v
+
+
 def _idiv(a, b):
     a, b = int(a), int(b)
     if b == 0:
@@ -1385,6 +2194,8 @@ def cpp_names(ctx, prog):
         return t
 
     ns.update(
+        thread=lambda f=None, *a: prog.gorev_ac(f, a) if f is not None else None, task=lambda f=None, *a: prog.gorev_ac(f, ()) if f is not None else None,
+        color=lambda *a: "black",
         competition=Competition, controller=_Kumanda, brain=brain, timer=timer,
         drivetrain=lambda lg, rg, *a: api.SmartDrive(ctx, lg, rg, None, *a),
         printf=lambda fmt="", *a: _printf(ctx, fmt, *a),
@@ -1413,17 +2224,12 @@ def cpp_names(ctx, prog):
 # ============================================================================= program
 class CppProgram(PyProgram):
     """Bir robotun VEXcode C++ programı (Python'a çevrilip PyProgram altyapısında çalışır)."""
+    DILIM = SATIR_DILIMI
 
     def __init__(self, path, ctx, source=None):
         self.path, self.ctx = path, ctx
         self.source = source if source is not None else open(path, encoding="utf8").read()
-        self.current_line, self.status, self.done, self.error = None, "", False, None
-        self.oto_fonk = None
-        self._anlik = True
-        self._dur = False
-        import threading
-        self._sira, self._dondu = threading.Event(), threading.Event()
-        self._sayac, self._th, self._bekleyen = 0, None, None
+        self._kur()
         ns, types_ = cpp_names(ctx, self)
         toks, macros = preprocess(self.source)
         items = Parser(toks).program()
@@ -1437,7 +2243,9 @@ class CppProgram(PyProgram):
         py_src, self.lmap = g.source()
         self.py_src = py_src + hazirlik
         try:
-            self.kod = compile(self.py_src, DOSYA, "exec")
+            self.kod = derle(self.py_src, DOSYA, "__v_")
+        except GuvenlikHatasi as e:
+            raise CppError(self.lmap.get(e.satir, 1), str(e)) from None
         except SyntaxError as e:                     # çevirmen hatası: kullanıcıya C++ satırıyla bildir
             raise CppError(self.lmap.get(e.lineno, 1), f"çeviri hatası ({e.msg}); bu yapı desteklenmiyor olabilir") from None
         self.g = dict(ns)
@@ -1455,7 +2263,10 @@ class CppProgram(PyProgram):
         def sleep_ms(t):
             return c(ns["wait"](t, api.msec))
 
-        self.g.update(__name__="__main__", __builtins__={"str": str, "len": len, "True": True, "False": False, "None": None},
+        self.g.update(__name__="__main__", __builtins__={"str": str, "len": len, "list": list, "staticmethod": staticmethod, "__build_class__": builtins.__build_class__,
+                                                              "True": True, "False": False, "None": None},
+                      __v_kopya=_kopya, __v_doldur=_doldur, __v_dizi=_dizi, __v_boyutla=_boyutla, __v_ata=_ata, __v_uye_ata=_uye_ata,
+                      __v_gorev_dur=lambda g: g.stop(),
                       __v_c=c, __v_tick=tick, __v_sleep_ms=sleep_ms, __v_int=int, __v_float=float, __v_bool=bool,
                       __v_idiv=_idiv, __v_imod=_imod, __v_div=_div)
         for k in PY_RESERVED:
@@ -1499,52 +2310,27 @@ class CppProgram(PyProgram):
         del n0
         return ""
 
-    def _calis(self):
-        import sys
-        sys.settrace(self._iz)
-        try:
-            self._sira.wait()
-            self._sira.clear()
-            exec(self.kod, self.g)
-            self.g["__v_hazirlik"]()
-            f = self.oto_fonk or self.g.get("autonomous")
-            if not callable(f):
-                raise CppError(1, "otonom fonksiyonu bulunamadı (Competition.autonomous(autonomous); ya da void autonomous())")
-            self._anlik = False
-            self.status = "autonomous() başladı"
-            self._birak()
-            f()
-            self.status = "autonomous() bitti"
-        except _Dur:
-            pass
-        except CppError as e:
-            self.error, self.status = str(e), f"HATA {e}"
-        except BaseException as e:                       # noqa: BLE001
-            pl = _satir(e)
-            line = self.lmap.get(pl) if pl else None
-            line = line or self.current_line or 1
-            msg = _hata_tr(e, self.source, line, self.g) if not isinstance(e, VexError) else str(e)
-            if isinstance(e, RecursionError):
-                msg = "fonksiyon kendini bitmeden çağırıyor (özyineleme sınırı)"
-            self.error, self.status = f"satır {line}: {msg}", f"HATA satır {line}: {msg}"
-        finally:
-            sys.settrace(None)
-            self.done = True
-            self.current_line = None
-            self._dondu.set()
+    def _govde(self):
+        exec(self.kod, self.g)
+        self.g["__v_hazirlik"]()
+        f = self.oto_fonk or self.g.get("autonomous")
+        if not callable(f):
+            raise CppError(1, "otonom fonksiyonu bulunamadı (Competition.autonomous(autonomous); ya da void autonomous())")
+        self._anlik = False
+        self.status = "autonomous() başladı"
+        self._birak()
+        f()
+        self.status = "autonomous() bitti"
 
-    def _iz(self, frame, event, arg):
-        if frame.f_code.co_filename != DOSYA:
-            return None
-        if event == "line":
-            ln = self.lmap.get(frame.f_lineno)
-            if ln:
-                self.current_line = ln
-            self._sayac += 1
-            if self._sayac >= SATIR_DILIMI:
-                if self._anlik:
-                    if self._sayac >= 200000:
-                        raise CppError(self.current_line or 1, "maç öncesi kod bitmiyor (sonsuz döngü?); bekleyen döngüleri autonomous() içine alın")
-                else:
-                    self._birak()
-        return self._iz
+    def _hata(self, e, a):
+        if isinstance(e, CppError):
+            self.error = str(e)
+        else:
+            pl = _satir(e)
+            line = (self.lmap.get(pl) if pl else None) or a.satir or 1
+            msg = "fonksiyon kendini bitmeden çağırıyor (özyineleme sınırı)" if isinstance(e, RecursionError) else str(e) if isinstance(e, VexError) else _hata_tr(e, self.source, line, self.g)
+            self.error = f"satır {line}: {msg}"
+        self.status = f"HATA {self.error}"
+
+    def _satir_no(self, frame):
+        return self.lmap.get(frame.f_lineno)

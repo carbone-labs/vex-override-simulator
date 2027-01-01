@@ -75,9 +75,8 @@ Bu sayfadaki dosya yolları `cad2/` klasörüne göredir.
 - **Görseller:**
   - `a2_kaldirma.png`: 4 kaldırma konumu.
   - `a2_kiskac.png`: pnömatik kıskaç kapalı / açık / 76 mm silindiri sıkarken.
-  - `assembly2_surus.png`, `axon_surus.png`: sürüş adımları.
+  - `assembly2_surus.png`: sürüş adımları.
   - `temas.png`: duvar, iki robot ve parça itme.
-  - `axon.png`: AXON aynı sahada.
 - **Hız:** gerçek zamanın yaklaşık 5–8 katı (i5-1335U, tek robot). RL için fizik adımı 4 ms'ye çıkarılırsa temas `solref` değeri de 0,008'e çıkmalı.
 
 ## Bilinen sınırlar

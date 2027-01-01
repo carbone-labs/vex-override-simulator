@@ -21,8 +21,9 @@ import json
 import math
 import os
 
-KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KLASOR = os.path.join(KOK, "olcumler")
+from .yer import VERI
+
+KLASOR = os.path.join(VERI, "olcumler")
 SURUM = 1
 ALANLAR = ("kutle", "iki_metre", "donus", "kaldirma", "kiskac")
 SINIR = dict(kutle=(1.0, 15.0), iki_metre=(.8, 20.0), donus=(.4, 20.0), kaldirma=(.1, 20.0), kiskac=(.03, 5.0))

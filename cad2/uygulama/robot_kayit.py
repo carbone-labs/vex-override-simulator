@@ -4,9 +4,11 @@ CAD aç -> sistem tekerleri ve yönleri önerir -> 3B görüntüde tıklayıp d�
 Fare: tıkla = parça seç, Ctrl + tıkla = ekle/çıkar, Shift + sürükle = kutuyla seç, sol sürükle = döndür, sağ sürükle = kaydır,
 tekerlek = yakınlaştır.
 """
+import json
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 
@@ -14,23 +16,38 @@ import mujoco
 import numpy as np
 from PySide6.QtCore import QProcess, QProcessEnvironment, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import (QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QMessageBox, QProgressBar, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
                                QAbstractItemView, QCheckBox, QGridLayout, QHeaderView, QSlider, QTabWidget)
 
 from uygulama import tema
+from uygulama import dil
 from uygulama.dil import C, agaci_cevir, hata
+from uygulama.olcu import OlcuKutusu
 from uygulama.saha import Cizici
 from vexsim.kayit import hareket as H
 from vexsim.kayit import kaydet as K
 from vexsim.kayit import tanima
+from vexsim.kayit import basit
 from vexsim.robots import kayitli
+from vexsim.yer import KOK, PAKET
 
-KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GOVDE, OMNI, DUZ, CIKAN, SECILI = (.66, .70, .76, 1), (.15, .70, .30, 1), (.30, .55, .95, 1), (.75, .20, .20, .12), (1, .75, .1, 1)
 ROL_RENK = dict(kol=(.35, .50, .95, 1), orta=(.45, .80, .85, 1), ust=(.60, .40, .95, 1), tasiyici=(.95, .60, .15, 1),
                 cene_sag=(1, .90, .35, 1), cene_sol=(.95, .45, .65, 1))
 YONLER = list(tanima.EKSENLER)
+DUZEN = ("duzen.npz", "duzen.json")                       # robot klasöründe: okunmuş CAD + penceredeki seçimler (sonradan düzenlemek için; paylaşım dosyasına girmez)
+ALANLAR = ("yukari on motor kartus adet md td cap sol_p sag_p imu ad kutle ktur kduz k_motor k_kart k_md k_td k_mm k_sol k_sag "
+           "ctur t_y t_z c_tol c_uc c_true c_motor c_kart c_md c_td c_port").split()
+
+
+def cadsiz(kimlik):
+    """Ölçülerden kurulmuş robot mu (aynı adla CAD'den yeniden kaydedildiyse artık değil)."""
+    return basit.olculeri(kimlik) is not None and not os.path.exists(os.path.join(kayitli.ROBOT_KLASORU, kimlik, DUZEN[0]))
+
+
+def duzenlenebilir(kimlik):
+    return cadsiz(kimlik) or all(os.path.exists(os.path.join(kayitli.ROBOT_KLASORU, kimlik, n)) for n in DUZEN)
 
 
 class CadGorunum(QWidget):
@@ -233,8 +250,9 @@ class RobotKayitDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Robot kaydı")
         self.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
-        self.resize(1300, 800)
-        self.cad = self.sur = self.kimlik = None
+        ek = (parent.screen() if parent else QApplication.primaryScreen()).availableGeometry()
+        self.resize(min(1300, ek.width() - 40), min(800, ek.height() - 60))
+        self.cad = self.sur = self.kimlik = self.duzenlenen = self.npz = None
         self.dosyalar, self.secim, self.tekerler, self.cikan, self.duz, self.otomatik_cap = [], set(), set(), set(), set(), True
         self.rol, self.mil, self.tam, self.otomatik_tutma = {}, {}, {}, True      # rol: {parça: hareketli rol}, mil: {P/E/A/U/C/sag/sol: parça}
         self.gecici = tempfile.mkdtemp(prefix="vexsim_cad_")
@@ -297,14 +315,14 @@ class RobotKayitDialog(QDialog):
         f.addRow("Yukarı (CAD ekseni)", self.yukari)
         f.addRow("Robotun önü", self.on)
         self.tablo = QTableWidget(0, 4)
-        self.tablo.setHorizontalHeaderLabels(["Yan", "Yer (sağ, ileri) mm", "Çap mm", "Tür"])
+        self.tablo.setHorizontalHeaderLabels(["Yan", "Yer (sağ, ileri) inç", "Çap inç", "Tür"] if dil.BIRIM == "in" else ["Yan", "Yer (sağ, ileri) mm", "Çap mm", "Tür"])
         self.tablo.verticalHeader().hide()
         self.tablo.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.tablo.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.tablo.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.tablo.setMaximumHeight(210)
         f.addRow(self.tablo)
-        self.cap = QDoubleSpinBox()
+        self.cap = OlcuKutusu()
         self.cap.setRange(40, 140)
         self.cap.setDecimals(2)
         self.cap.setSuffix(" mm")
@@ -524,7 +542,7 @@ class RobotKayitDialog(QDialog):
         f.addRow("Motor", self.k_motor_w)
         self.k_dis_w, self.k_md, self.k_td = self._dis_satiri(12, 60)
         f.addRow("Motor → kol dişlisi", self.k_dis_w)
-        self.k_mm = QDoubleSpinBox()
+        self.k_mm = OlcuKutusu()
         self.k_mm.setRange(5, 600)
         self.k_mm.setValue(100)
         self.k_mm.setSuffix(" mm")
@@ -554,7 +572,7 @@ class RobotKayitDialog(QDialog):
         w = QWidget()
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 0, 0, 0)
-        self.t_y, self.t_z = QDoubleSpinBox(), QDoubleSpinBox()
+        self.t_y, self.t_z = OlcuKutusu(), OlcuKutusu()
         for s, ad in ((self.t_y, "ileri "), (self.t_z, "yükseklik ")):
             s.setRange(-600, 1200)
             s.setDecimals(0)
@@ -565,7 +583,7 @@ class RobotKayitDialog(QDialog):
         w.setToolTip("Pin'in tutulduğu yer (sarı hayalet pin'in ortası). Çenelerin ortası önerilir; gerekirse düzeltin.")
         f.addRow("Pin'in ortası", w)
         self.c_tut = w
-        self.c_tol = QDoubleSpinBox()
+        self.c_tol = OlcuKutusu()
         self.c_tol.setRange(1, 40)
         self.c_tol.setValue(14)
         self.c_tol.setDecimals(1)
@@ -740,12 +758,15 @@ class RobotKayitDialog(QDialog):
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONIOENCODING", "utf8")
         p.setProcessEnvironment(env)
-        p.setWorkingDirectory(KOK)
+        p.setWorkingDirectory(KOK if not PAKET else self.gecici)
         p.setProcessChannelMode(QProcess.MergedChannels)
         p.readyReadStandardOutput.connect(self._okunuyor)
         p.finished.connect(self._okundu)
-        exe = os.path.join(os.path.dirname(sys.executable), "python.exe")
-        p.start(exe if os.path.exists(exe) else sys.executable, ["-m", "vexsim.kayit.cad", self.npz, *dosyalar])
+        if PAKET:                                                        # kurulu programda okuyucu ayrı bir .exe (vexsim/kayit/cad.py)
+            p.start(os.path.join(os.path.dirname(sys.executable), "synapse-cad.exe"), [self.npz, *dosyalar])
+        else:
+            exe = os.path.join(os.path.dirname(sys.executable), "python.exe")
+            p.start(exe if os.path.exists(exe) else sys.executable, ["-m", "vexsim.kayit.cad", self.npz, *dosyalar])
         self.b_ac.setEnabled(False)
         self.dosya.hide()
         self.ilerleme.setValue(0)
@@ -802,6 +823,57 @@ class RobotKayitDialog(QDialog):
             b.setEnabled(True)
         self.b_kaydet.setEnabled(True)
         self.yon_degisti(False)
+
+    # ------------------------------------------------------------------ kayıtlı robotu düzenleme
+    def _durum(self):
+        """Penceredeki tüm seçimler (JSON'a yazılabilir)."""
+        a = {}
+        for n in ALANLAR:
+            w = getattr(self, n)
+            a[n] = w.currentText() if isinstance(w, QComboBox) and w.currentData() is None else w.currentData() if isinstance(w, QComboBox) else \
+                w.text() if isinstance(w, QLineEdit) else w.isChecked() if isinstance(w, QCheckBox) else w.value()
+        return dict(surum=1, dosyalar=[os.path.basename(d) for d in self.dosyalar], alan=a, tekerler=sorted(self.tekerler), cikan=sorted(self.cikan), duz=sorted(self.duz),
+                    rol=[[int(k), r] for k, r in self.rol.items()], mil={k: [int(v[0]), [float(x) for x in v[1]]] if isinstance(v, tuple) else int(v) for k, v in self.mil.items()},
+                    k_sinir=list(self.k_sinir), c_sinir=list(self.c_sinir), otomatik_cap=self.otomatik_cap, otomatik_tutma=self.otomatik_tutma)
+
+    def _duzen_yaz(self):
+        d = os.path.join(kayitli.ROBOT_KLASORU, self.kimlik)
+        if self.npz and os.path.exists(self.npz):
+            if os.path.abspath(self.npz) != os.path.abspath(os.path.join(d, DUZEN[0])):
+                shutil.copyfile(self.npz, os.path.join(d, DUZEN[0]))
+            with open(os.path.join(d, DUZEN[1]), "w", encoding="utf8") as f:
+                json.dump(self._durum(), f, ensure_ascii=False)
+
+    def duzenle(self, kimlik):
+        """Kayıtlı robotu, kaydedildiği andaki seçimlerle aç."""
+        d = os.path.join(kayitli.ROBOT_KLASORU, kimlik)
+        with open(os.path.join(d, DUZEN[1]), encoding="utf8") as f:
+            v = json.load(f)
+        self.npz, self.dosyalar = os.path.join(d, DUZEN[0]), v["dosyalar"]
+        self.cad_ayarla(tanima.Cad(self.npz))
+        self.tekerler, self.cikan, self.duz = set(v["tekerler"]), set(v["cikan"]), set(v["duz"])
+        self.rol = {k: r for k, r in v["rol"]}
+        self.mil = {k: (x[0], np.array(x[1])) if isinstance(x, list) else x for k, x in v["mil"].items()}
+        for n in ALANLAR:                                         # sıra önemli: adet portları, tür sınırları sıfırlar
+            w, x = getattr(self, n), v["alan"][n]
+            if isinstance(w, QComboBox):
+                w.setCurrentIndex(max(0, w.findText(x) if w.currentData() is None else w.findData(x)))
+                if n == "yukari":
+                    self.yon_degisti(False)
+            elif isinstance(w, QLineEdit):
+                w.setText(x)
+            elif isinstance(w, QCheckBox):
+                w.setChecked(x)
+            else:
+                w.setValue(x)
+        self.k_sinir[:], self.c_sinir[:] = v["k_sinir"], v["c_sinir"]
+        self.otomatik_cap, self.otomatik_tutma = v["otomatik_cap"], v["otomatik_tutma"]
+        for s in (self.k_kay, self.c_kay):
+            s.yaz()
+        self.duzenlenen = kimlik
+        self.setWindowTitle(C("Robotu düzenle"))
+        self.dosya.setText(C("Kayıttaki seçimler yüklendi. Adı değiştirirsen yeni bir robot olarak kaydedilir."))
+        self.yenile()
 
     # ------------------------------------------------------------------ parça ve yön
     def yon_degisti(self, _):
@@ -875,8 +947,8 @@ class RobotKayitDialog(QDialog):
             W = sorted(K.teker_bilgisi(c, R, o, t, self.duz), key=lambda w: (w["yan"], -w["pos"][1]))
         self.tablo.setRowCount(len(W))
         for i, w in enumerate(W):
-            for j, t in enumerate((C("Sol") if w["yan"] == "L" else C("Sağ"), f"{w['pos'][0] * 1000:+.0f}, {w['pos'][1] * 1000:+.0f}",
-                                   f"{w['cap'] * 1000:.1f}", "omni" if w["omni"] else C("düz"))):
+            for j, t in enumerate((C("Sol") if w["yan"] == "L" else C("Sağ"), ", ".join(f"{q / 25.4:+.2f}" if dil.BIRIM == "in" else f"{q:+.0f}" for q in (w["pos"][0] * 1000, w["pos"][1] * 1000)),
+                                   f"{w['cap'] * 1000 / 25.4:.2f}" if dil.BIRIM == "in" else f"{w['cap'] * 1000:.1f}", "omni" if w["omni"] else C("düz"))):
                 self.tablo.setItem(i, j, QTableWidgetItem(t))
         if W and self.otomatik_cap:
             self.cap.setValue(max(w["cap"] for w in W) * 1000)
@@ -912,7 +984,7 @@ class RobotKayitDialog(QDialog):
 
     def kaydet(self):
         kimlik = K.kimlik_yap(self.ad.text())
-        if kimlik and kimlik in kayitli.liste():
+        if kimlik and kimlik != self.duzenlenen and kimlik in kayitli.liste():
             if QMessageBox.question(self, C("Robot var"), C("'{ad}' adlı robot zaten kayıtlı. Üzerine yazılsın mı?", ad=self.ad.text())) != QMessageBox.Yes:
                 return
         try:
@@ -927,6 +999,10 @@ class RobotKayitDialog(QDialog):
         except ValueError as e:
             QMessageBox.warning(self, C("Kaydedilemedi"), "\n".join(hata(x) for x in str(e).split("\n")))
             return
+        try:
+            self._duzen_yaz()
+        except OSError:
+            pass                                                  # robot kaydedildi; yalnız sonradan düzenlenemez
         if uyari:
             QMessageBox.information(self, C("Kaydedildi"), C("Robot kaydedildi. Bilginize:") + "\n\n" + "\n".join(map(hata, uyari)))
         self.accept()

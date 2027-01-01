@@ -4,11 +4,13 @@ Her cihaz, robotun fiziksel kablolamasına (hardware.py) bağlanır. Kontrol dö
 fizik 2 ms adımla ilerler. Motorlar hız modunda çalışır (V5 motorunun iç hız denetleyicisi gibi); konum
 komutları (spinFor, driveFor...) hızlanma sınırlı bir profille hedefe gider ve fren moduyla durur.
 """
+import re
 import math
 
 import numpy as np
 
 from .gps import Alici
+from .sensorler import CIZGI_UZAK, Sensor, renk_adi
 from .hardware import CART_RPM
 
 TICK = 0.01
@@ -75,6 +77,7 @@ class Ctx:
         self.yaw_unwrapped = 0.0           # başlangıçtan bu yana saat yönü tersi (rad)
         self.gps = Alici(self, match.gps[idx]) if match.gps[idx] else None
         self.q0 = {k: float(match.data.qpos[v["q"]]) for k, v in self.robot.mech.items()}
+        self.sensorler = {a["port"]: Sensor(self, a, n) for n, a in enumerate(match.sensor[idx])}
 
     def now(self):
         return self.match.t - self.t0
@@ -91,6 +94,8 @@ class Ctx:
         self._yaw_prev = yaw
         if self.gps:
             self.gps.guncelle()
+        for s in self.sensorler.values():
+            s.guncelle(dt)
         for dv in sorted(self.devices, key=lambda d: isinstance(d, Motor)):     # önce sürüş görevleri, sonra motorlar
             dv.control(dt)
         r = self.robot
@@ -366,7 +371,8 @@ class Inertial:
         self.r_off = 0.0
 
     def _cw(self):
-        return -math.degrees(self.ctx.yaw_unwrapped)
+        a, j = -math.degrees(self.ctx.yaw_unwrapped), self.ctx.robot.jiro
+        return a if j is None else a * (1 + j[0]) + j[1] * self.ctx.now()
 
     def heading(self, units=degrees):
         return (self._cw() + self.h_off) % 360.0
@@ -684,6 +690,191 @@ class Pneumatics(DigitalOut):
         return self.set(False)
 
 
+# ----------------------------------------------------------------------------- isteğe bağlı sensörler (projede tanımlanır)
+class _Bos:
+    """V5 sensörü. Projede bu portta tanımlıysa (sensorler.py) gerçekten ölçer; değilse kod yine derlenir ve çalışır, sensör hep aynı
+    değeri okur ve olay listesine bir uyarı yazılır."""
+    AD, DEGER, TUR = "sensör", "0", None
+
+    def __init__(self, ctx, port, *a):
+        self.ctx = ctx
+        s = ctx.sensorler.get(port)
+        self.s = s if s and s.a["tur"] == self.TUR else None
+        if self.s is None:
+            ctx.warn((f"PORT{port}" if isinstance(port, int) else f"3 telli {port}") + f": simülasyondaki robotta {self.AD} yok, hep {self.DEGER} okunur")
+
+    def installed(self):
+        return self.s is not None
+
+    def _yok(self, *a, **k):
+        return None
+
+    def _sifir(self, *a, **k):
+        return 0.0
+
+    def _olay(self, *a, **k):
+        if self.s:
+            self.ctx.warn(f"{self.AD}: olaya fonksiyon bağlama simülasyonda çalışmaz; değeri döngüde okuyun")
+
+
+class Rotation(_Bos):
+    AD, TUR = "dönüş sensörü (rotation)", "donus"
+
+    def __init__(self, ctx, port, *a):
+        super().__init__(ctx, port)
+        self.yon = -1.0 if True in a else 1.0
+        self.konum = 0.0                            # setPosition kayması (derece)
+
+    def _d(self):
+        return self.yon * self.s.derece() if self.s else 0.0
+
+    def position(self, units=degrees):
+        d = self._d() + self.konum
+        return d / 360.0 if units == turns else d
+
+    def angle(self, units=degrees):
+        d = (self._d() + self.konum) % 360.0
+        return d / 360.0 if units == turns else d
+
+    def setPosition(self, value, units=degrees):
+        self.konum = _deg(value, units) - self._d()
+
+    def resetPosition(self):
+        self.setPosition(0.0)
+
+    def velocity(self, units=rpm):
+        d = self.yon * self.s.dps() if self.s else 0.0
+        return d if units == dps else d / 6.0
+
+    def setReversed(self, ters=True):
+        self.yon = -1.0 if ters else 1.0
+
+    datarate = _Bos._yok
+    changed = _Bos._olay
+
+
+class Encoder(Rotation):
+    AD = "optik enkoder"
+    setRotation = Rotation.setPosition
+    resetRotation = clear = Rotation.resetPosition
+
+    def rotation(self, units=degrees):
+        return self.position(units)
+
+    def value(self):
+        return self.position()
+
+
+class Distance(_Bos):
+    AD, DEGER, TUR = "mesafe sensörü", "9999 mm (cisim yok)", "mesafe"
+
+    def _mm(self):
+        return self.s.mesafe() if self.s else None
+
+    def objectDistance(self, units=mm):
+        d = self._mm()
+        return (9999.0 if d is None else float(round(d))) / _mm(1, units)
+
+    distance = objectDistance
+
+    def isObjectDetected(self):
+        return self._mm() is not None
+
+    def objectVelocity(self, *a):
+        self._mm()
+        return float(self.s.hiz or 0.0) if self.s else 0.0
+
+    def objectSize(self):
+        if self.s:
+            self.ctx.warn("mesafe sensörü: cismin boyu (objectSize) simülasyonda ölçülmez, hep 0")
+        return 0.0
+
+    objectRawSize = objectSize
+    changed = _Bos._olay
+
+
+class Optical(_Bos):
+    AD, TUR = "renk sensörü (optical)", "renk"
+
+    def _r(self):
+        return self.s.renk() if self.s else None
+
+    def hue(self):
+        r = self._r()
+        return float(r[0]) if r else 0.0
+
+    def brightness(self, raw=False):
+        r = self._r()
+        return float(r[2]) if r else 0.0
+
+    def isNearObject(self):
+        return self._r() is not None
+
+    def color(self):
+        return renk_adi(self._r())
+
+    setLight = setLightPower = integrationTime = gestureEnable = gestureDisable = _Bos._yok
+    objectDetected = objectLost = _Bos._olay
+
+
+class Limit(_Bos):
+    AD, DEGER, TUR = "basma düğmesi (limit / bumper)", "basılı değil", "dugme"
+
+    def pressing(self):
+        return self.s.basili() if self.s else False
+
+    def value(self):
+        return int(self.pressing())
+
+    pressed = released = _Bos._olay
+
+
+class Potentiometer(_Bos):
+    AD = "potansiyometre"
+    angle = value = _Bos._sifir
+
+
+class Line(_Bos):
+    AD, TUR = "çizgi sensörü", "cizgi"
+
+    def reflectivity(self, units=percent):
+        r = self.s.renk(CIZGI_UZAK) if self.s else None
+        return float(r[2]) if r else 0.0
+
+    def value(self, units=percent):
+        """Yansıma (%); beyaz çizgide yüksek, karoda düşük."""
+        return self.reflectivity(units)
+
+
+class Mutex:
+    """Görevler sırayla çalıştığı için kilit yalnız sahiplik tutar."""
+
+    def __init__(self, ctx):
+        self.kilitli = False
+
+    def lock(self):
+        alindi = []
+
+        def al():
+            if not alindi and not self.kilitli:
+                self.kilitli = True
+                alindi.append(1)
+            return bool(alindi)
+        return Blocker(al, "mutex bekleniyor")
+
+    def try_lock(self):
+        serbest, self.kilitli = not self.kilitli, True
+        return serbest
+
+    def unlock(self):
+        self.kilitli = False
+
+
+RENKLER = ("black", "white", "red", "green", "blue", "yellow", "orange", "purple", "cyan", "transparent")
+YAZI_TIPLERI = ("mono12", "mono15", "mono20", "mono30", "mono40", "mono60", "prop20", "prop30", "prop40", "prop60", "monoXS", "monoS", "monoM", "monoL", "monoXL",
+                "monoXXL", "propS", "propM", "propL", "propXL", "propXXL")
+
+
 # ----------------------------------------------------------------------------- beyin, saat, ekran
 class _Ports:
     def __getattr__(self, n):
@@ -697,7 +888,6 @@ class _Screen:
         self.ctx = ctx
 
     def print(self, fmt_, *args):
-        import re
         f = re.sub(r"%([-+ #0]*\d*(?:\.\d+)?)(?:hh|h|ll|l|z|j|t|L)?([diouxXeEfgGcs%])", r"%\1\2", str(fmt_)) if isinstance(fmt_, str) else fmt_
         try:
             text = f % args if args else str(fmt_)
@@ -717,7 +907,16 @@ class _Screen:
     def _yok(self, *a, **k):
         return None
 
-    setFont = setPenColor = setFillColor = setPenWidth = drawRectangle = drawCircle = drawLine = drawPixel = render = setOrigin = _yok
+    setFont = setPenColor = setFillColor = setPenWidth = drawRectangle = drawCircle = drawLine = drawPixel = render = setOrigin = \
+        drawImageFromFile = setClipRegion = pressed = released = _yok
+
+    def pressing(self):
+        return False
+
+    def xPosition(self):
+        return 0
+
+    yPosition = xPosition
 
     def row(self):
         return len(self.ctx.screen)
@@ -782,6 +981,7 @@ class _Stub:
 def namespace(ctx):
     """C++ kodunun gördüğü adlar."""
     ns = {k: v for k, v in globals().items() if isinstance(v, str) and not k.startswith("_")}
+    ns.update({k: k for k in RENKLER + YAZI_TIPLERI})
     ns.update(PORTS)
     ns.update(
         motor=lambda port, *a: Motor(ctx, port, *a),
@@ -791,6 +991,9 @@ def namespace(ctx):
         smartdrive=lambda *a: SmartDrive(ctx, *a),
         digital_out=lambda port: DigitalOut(ctx, port),
         pneumatics=lambda port: Pneumatics(ctx, port),
+        **{ad: (lambda c: lambda port=None, *a: c(ctx, port, *a))(c) for ad, c in dict(rotation=Rotation, distance=Distance, optical=Optical, limit=Limit, bumper=Limit, encoder=Encoder,
+                                                                               potV2=Potentiometer, pot=Potentiometer, line=Line).items()},
+        mutex=lambda: Mutex(ctx),
         brain=lambda: Brain(ctx), competition=_Stub, controller=_Stub,
         wait=lambda t, units=msec: Blocker((lambda end: lambda: ctx.now() >= end - 1e-9)(ctx.now() + _ms(t, units)), f"wait {t} {units}"),
         vexcodeInit=lambda: None, printf=lambda *a: ctx.screen.append(str(a[0]) if a else ""),

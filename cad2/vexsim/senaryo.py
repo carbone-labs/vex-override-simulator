@@ -9,8 +9,7 @@ sığmıyor: köşe ceplerinin çıkışları 436 mm, Assembly 2 426 mm geniş).
 import math
 import os
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OTONOM = os.path.join(ROOT, "otonom")
+from .yer import ORNEKLER as OTONOM
 
 SCENARIOS = {
     "A": dict(

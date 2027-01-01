@@ -5,6 +5,7 @@ Konum = robotun DÖNME MERKEZİ (x, y); yön = ileri yönün dünya açısı (ra
         ("al", yığın)   ("koy", goal)   yığını kavra / pinli goal'ün üstüne koy (hep ardışık)
         ("tg", ad)      toggle'ı çevir
 """
+import copy
 import itertools
 import json
 import math
@@ -59,6 +60,7 @@ def _parca_uzaklik(A, B, P):
 class Harita:
     """Bir robot için gidilebilir yerler, iş yanaşmaları ve yollar. Skills üreticisi (skills.py) bütün saha için genişletir."""
     PAY = PAY
+    istenen = None                                         # kullanıcının seçtiği başlangıç (duvar boyunca, m); None: program seçer
     YARI, ADIM, TASI, ALCAK = True, .075, False, False     # yalnız kendi yarı saha; ara konum aralığı; hep yığın taşıyarak; yığın alçakta taşınır
 
     def _saha(self):
@@ -106,30 +108,42 @@ class Harita:
     # ------------------------------------------------------------ başlangıçlar
     def baslangiclar(self):
         """Kılavuza uygun başlangıçlar: [(konum, yön, gövde orijini)]. Arka yüz duvarda, ileri yön sahaya."""
-        p, out = self.p, []
+        T = np.arange(-1.15, 1.16, .05) if self.istenen is None else [self.istenen]
+        return [b for b, _ in map(self.bas_dene, T) if b is not None]
+
+    def yerden(self, b):
+        """Aynı harita, yalnız verilen başlangıçtan (yol önbelleği ortak)."""
+        h = copy.copy(self)
+        h._bas, h._oz, h._yan = [b], [b], {}
+        h.__dict__.pop("_cik", None)
+        return h
+
+    def bas_dene(self, t):
+        """Duvar boyunca t'de başlanabilir mi? -> ((konum, yön, gövde orijini), None) ya da (None, neden)"""
+        p = self.p
         yon = math.pi / 2 if self.taraf == "sağ" else 0.0
         u = np.array([math.cos(yon), math.sin(yon)])
-        for t in np.arange(-1.15, 1.16, .05):
-            tg = abs(t) < TG_LEN / 2 + self.p.W[.45] + .01
-            if tg and "arka" in p.yuzler:
-                continue                                    # arka yüz toggle'a değer: SG1
-            uzak = -(WALL_FACE - (.005 if tg else .001) + p.kutu[.27][2])
-            org = np.array([t, uzak]) if self.taraf == "sağ" else np.array([uzak, t])
-            x0, x1, y0, y1 = p.tum
-            sag = np.array([u[1], -u[0]])
-            K = np.array([org + a * sag + b * u for a in (x0, x1) for b in (y0, y1)])
-            if K.sum(1).max() > -.01:
-                continue
-            f = self.P - org
-            lx, ly = f @ sag, f @ u
-            d = np.hypot(np.maximum(0, np.maximum(x0 - lx, lx - x1)), np.maximum(0, np.maximum(y0 - ly, ly - y1))) - self.r
-            if d.min() < .012:
-                continue
-            m = (K.min(0) + K.max(0)) / 2                   # kendi çeyreğinde mi
-            if (self.taraf == "sağ" and not m[1] < -abs(m[0]) - .02) or (self.taraf == "sol" and not m[0] < -abs(m[1]) - .02):
-                continue
-            out.append((org + p.kayma * u, yon, org))
-        return out
+        tg = abs(t) < TG_LEN / 2 + self.p.W[.45] + .01
+        if tg and "arka" in p.yuzler:
+            return None, "robotun arkası toggle'a değiyor"                  # SG1
+        uzak = -(WALL_FACE - (.005 if tg else .001) + min(p.kutu[.27][2], p.tum[2]))        # yüksekteki direk de duvarın dışına taşmaz
+        org = np.array([t, uzak]) if self.taraf == "sağ" else np.array([uzak, t])
+        x0, x1, y0, y1 = p.tum
+        sag = np.array([u[1], -u[0]])
+        K = np.array([org + a * sag + b * u for a in (x0, x1) for b in (y0, y1)])
+        if K.sum(1).max() > -.01:
+            return None, "otonom çizgisini geçiyor"
+        if K.min() < -WALL_FACE - .02:
+            return None, "köşeye sığmıyor"
+        f = self.P - org
+        lx, ly = f @ sag, f @ u
+        d = np.hypot(np.maximum(0, np.maximum(x0 - lx, lx - x1)), np.maximum(0, np.maximum(y0 - ly, ly - y1))) - self.r
+        if d.min() < .012:
+            return None, "bir oyun parçasına ya da goal'e değiyor"
+        m = (K.min(0) + K.max(0)) / 2                   # kendi çeyreğinde mi
+        if (self.taraf == "sağ" and not m[1] < -abs(m[0]) - .02) or (self.taraf == "sol" and not m[0] < -abs(m[1]) - .02):
+            return None, "kendi çeyreğinin dışında kalıyor"
+        return (org + p.kayma * u, yon, org), None
 
     # ------------------------------------------------------------ iş yanaşmaları
     def yanasmalar(self, is_):
@@ -390,20 +404,44 @@ def yarim_say(pinler, yiginlar, toggle):
     return top, goal, puan
 
 
-def dagilimlar(yuklu, yiginlar, esik):
-    """Bütün iş paylaşımları: ([r0 işleri], [r1 işleri], (yarım, goal, puan)). yuklu: ön yüklemeli robotlar."""
-    out = []
-    K = ("red_left", "red_bottom")
+def eksik_isler(sart, goller, tg, alinan):
+    """Kullanıcının "mutlaka yap" dediklerinden yapılmayanların sayısı. İşler: ("goal", ad), ("tg", ad), ("al", yığın)"""
+    return sum(ad not in dict(goal=goller, tg=tg, al=alinan)[tur] for tur, ad in (sart or {}).get("mutlaka") or ())
+
+
+def ortak_dizi(ort):
+    """Otonomu sabit ortağın ölçülen hareketi, plan dizisi yerine."""
+    return dict(sure=0.0, bitis={}, bas=((ort["bas"][0], ort["bas"][1]), ort["bas"][2]), adim=[], iz=ort["iz"], pinler=ort["pin"], ister={g: t for g, (_, t) in ort["ister"].items()})
+
+
+def dagilimlar(yuklu, yiginlar, esik, sart=None):
+    """Bütün iş paylaşımları: ([r0 işleri], [r1 işleri], (yarım, goal, puan)). yuklu: ön yüklemeli robotlar.
+    sart: dict(mutlaka, dokunma: [(tür, ad)], ortak: otonomu sabit ortağın yaptıkları (calis.ortak_isi))"""
+    out, sart = [], sart or {}
+    ort, yasak = sart.get("ortak"), {tuple(x) for x in sart.get("dokunma") or ()}
+    o_pin, o_koy, o_tg = (ort["pin"], ort["koy"], tuple(ort["tg"])) if ort else ({}, {}, ())
+    kimler = (1 - ort["i"],) if ort else (0, 1)
+    KENDI = [g for g in globals()["KENDI"] if ("goal", g) not in yasak and g not in o_koy.values()]
+    yiginlar = [y for y in yiginlar if ("al", y) not in yasak and not (ort and y in ort["al"])]
+    K = [g for g in ("red_left", "red_bottom") if ("goal", g) not in yasak and g not in o_pin]
+    yuklu = [i for i in yuklu if i in kimler]
     pin_sec = [dict(zip(yuklu, s)) for s in itertools.permutations(K, len(yuklu))] if yuklu else [{}]
+    if (ort or yasak) and len(K) < len(yuklu):                # boşta goal kalmadıysa pin elde kalır
+        pin_sec = [dict(zip(y, s)) for n in range(len(K), -1, -1) for y in itertools.combinations(yuklu, n) for s in itertools.permutations(K, n)]
     for pin in pin_sec:
         for n in range(len(yiginlar), -1, -1):
             for ys in itertools.combinations(sorted(yiginlar), n):
                 for gs in itertools.permutations(KENDI, n):
-                    if any(g.startswith("red") and g not in pin.values() for g in gs):
+                    if any(g.startswith("red") and g not in pin.values() and g not in o_pin for g in gs):
                         continue
                     for tg in (("left", "bottom"), ("left",), ("bottom",), ()):
-                        puan = yarim_say(set(pin.values()), dict(zip(ys, gs)), tg)
-                        for kim in itertools.product((0, 1), repeat=n + len(tg)):
+                        bek = {y: g for g, (y, _) in ort["ister"].items() if g in pin.values() and g not in gs} if ort else {}
+                        if any(t in o_tg or ("tg", t) in yasak for t in tg):
+                            continue
+                        if eksik_isler(sart, {*pin.values(), *gs, *o_pin, *o_koy.values()}, {*tg, *o_tg}, {*ys, *(ort["al"] if ort else ())}):          # ortağın koyacağı yığın benim pinime bağlıysa o da sayılır
+                            continue
+                        puan = yarim_say({*pin.values(), *o_pin}, {**dict(zip(ys, gs)), **o_koy, **bek}, (*tg, *o_tg))
+                        for kim in itertools.product(kimler, repeat=n + len(tg)):
                             J = [[], []]
                             for i, g in pin.items():
                                 J[i].append(("pin", g))
@@ -428,6 +466,8 @@ def siralar(isler):
 
 def bacaklar(H, d, bekleme=None):
     """Dizi -> zaman çizelgesi: [(t0, t1, konum0, yön0, konum1, yön1)] (dönme merkezi)."""
+    if "iz" in d:
+        return d["iz"]
     p, L = H.p, []
     bekleme = bekleme or {}
     org, yon = d["bas"]
@@ -510,6 +550,8 @@ def _zamanla(H, D):
         if max(max(b.values(), default=0) for b in bitis) > SURE_SINIR:
             return None
         pin = {a[0][1]: bitis[i][j] for i in (0, 1) for j, a in enumerate(D[i]["adim"]) if a[0][0] == "pin"}
+        for d in D:
+            pin.update(d.get("pinler") or {})
         degisti = False
         for i in (0, 1):
             for j, a in enumerate(D[i]["adim"]):
@@ -523,10 +565,14 @@ def _zamanla(H, D):
             continue
         t = carpisma(H[0], L[0], H[1], L[1])
         if t is None:
+            if any(g in pin and pin[g] > s - .3 for d in D for g, s in (d.get("ister") or {}).items()):
+                return None                                   # ortak yığını getirdiğinde goal'de pin olmalı
             return max(max(b.values(), default=0) for b in bitis), W
         # hangi robot beklesin: ikisini de dene, çakışmayı en geç/hiç yapan ve az bekleyen
         en = None
         for i in (0, 1):
+            if "iz" in D[i]:
+                continue
             j = max([j for j, b in bitis[i].items() if (min([x for x in bitis[i].values()]) if j == 0 else bitis[i].get(j - 1, 0)) <= t or j == 0], default=0)
             for s in (.4, .8, 1.3, 2.0, 2.8):
                 W2 = [dict(W[0]), dict(W[1])]
@@ -543,10 +589,14 @@ def _zamanla(H, D):
     return None
 
 
-def ara(H, yuklu, esik, en_cok=40, bildir=lambda s: None):
+def ara(H, yuklu, esik, en_cok=40, bildir=lambda s: None, sart=None):
     """İki robot için aday planlar, tahmini en hızlı önce. H: [Harita, Harita]
     -> [dict(sure, D=[dizi, dizi], W=[bekleme, bekleme], tahmin=(yarım, goal, puan), awp=bool)]"""
-    awp, hepsi = dagilimlar(yuklu, H[0].Y, esik)
+    awp, hepsi = dagilimlar(yuklu, H[0].Y, esik, sart)
+    ort = (sart or {}).get("ortak")
+    baska = [[h] for h in H]
+    if ort and H[1 - ort["i"]].istenen is None:             # ortağın yolu sabit: çakışmayan bir yol için her başlangıç yerini ayrı dene
+        baska[1 - ort["i"]] += [H[1 - ort["i"]].yerden(b) for b in H[1 - ort["i"]].baslangiclar_oz()[::2]]
     puanlar = sorted({o[2][2] for o in hepsi if o[2][2] > 0}, reverse=True)
     # önce eşiği geçen paylaşımlar; hiçbiri çizelgeye sığmazsa puanı en yüksekten başlayarak inilir
     for liste, tam in [(awp, True)] + [([o for o in hepsi if o[2][2] == x], False) for x in puanlar]:
@@ -554,8 +604,11 @@ def ara(H, yuklu, esik, en_cok=40, bildir=lambda s: None):
         for n, (a, b, puan) in enumerate(liste):
             en = []
             for i, J in ((0, a), (1, b)):
-                ds = [d for d in (H[i].dizi(s) for s in siralar(J)) if d is not None and max(d["bitis"].values(), default=0) < SURE_SINIR]
-                en.append(sorted(ds, key=lambda d: d["sure"])[:4])
+                if ort and i == ort["i"]:
+                    en.append([ortak_dizi(ort)])
+                    continue
+                ds = [d for d in (h.dizi(s) for h in baska[i] for s in siralar(J)) if d is not None and max(d["bitis"].values(), default=0) < SURE_SINIR]
+                en.append(sorted(ds, key=lambda d: d["sure"])[:40 if ort else 4])
             if n % 10 == 0:
                 bildir(f"{n + 1}/{len(liste)} iş paylaşımı")
             for d0 in en[0]:
@@ -582,7 +635,7 @@ def ozet(pl):
         s = []
         for a in d["adim"]:
             t, n = a[0]
-            if t == "al":
+            if t in ("al", "gec"):
                 continue
             s.append({"tg": f"{AD_TR.get(n)}", "pin": f"pin → {AD_TR.get(n)}", "koy": f"yığın → {AD_TR.get(n)}"}[t].replace("kirmizi", "kırmızı").replace("notr", "nötr"))
         out.append(", ".join(s) or "görev yok")
@@ -600,11 +653,12 @@ def adimlar(H, d, W, hazir=True):
     orj = lambda n, a: tuple(np.array(n) - p.kayma * np.array([math.cos(a), math.sin(a)]))
     ilk_is, kald = True, 0.0
     cikis = True
-    hz = lambda: p.yuk_hiz if tur == "koy" else 100            # yığın havadayken robotu yatırmayan hız
+    hz = lambda: p.yuk_hiz if tur == "koy" or tasi else 100            # yığın havadayken robotu yatırmayan hız
     for j, (is_, yan, yol, _) in enumerate(d["adim"]):
         tur, ad = is_
-        num = ad.replace("stack", "")
-        yaz({"tg": f"{AD_TR.get(ad)}", "pin": f"on yukleme pin'i -> {AD_TR.get(ad)}", "al": f"yigin {num}: al", "koy": f"yigin -> {AD_TR.get(ad)}"}[tur])
+        num = str(ad).replace("stack", "")
+        tasi = any(a[0][0] == "al" for a in d["adim"][:j]) and next(a[0][0] for a in d["adim"][:j][::-1] if a[0][0] in ("al", "koy")) == "al"
+        yaz({"gec": "ara nokta" if tur == "gec" else "", "tg": f"{AD_TR.get(ad)}", "pin": f"on yukleme pin'i -> {AD_TR.get(ad)}", "al": f"yigin {num}: al", "koy": f"yigin -> {AD_TR.get(ad)}"}[tur])
         if j == 0:
             A.append(dict(tur="hazir"))
         if tur == "al" and not any(a[0][0] == "pin" for a in d["adim"][:j]) and not any(a[0][0] == "al" for a in d["adim"][:j]) and p.kiskac:
@@ -628,6 +682,8 @@ def adimlar(H, d, W, hazir=True):
             cikis = False
             A.append(dict(tur="sur", hedef=orj(n, a), geri=geri, hiz=hz()))
             c, y = n, a
+        if tur == "gec":
+            continue
         uc, yo = np.array(yan["uc"]), yan["yon"]
         if tur == "tg":
             if abs(math.remainder(yo - y, 2 * math.pi)) > math.radians(.3):
@@ -653,7 +709,7 @@ def adimlar(H, d, W, hazir=True):
         A.append(dict(tur="kiskac", ac=tur != "al"))
         A.append(dict(tur="bekle", ms=170))
         if tur == "al" and p.per:
-            g = d["adim"][j + 1][0][1]
+            g = next((a[0][1] for a in d["adim"][j + 1:] if a[0][0] == "koy"), "red_left")
             kald = p.koy["neu" if g.startswith("neu") else "red"]["derece"]
             A.append(dict(tur="kaldir", derece=kald, bekle=False))
         A.append(dict(tur="sur", hedef=orj(yan["on"], yo), geri=True, hiz=p.yuk_hiz if tur == "al" else hz(), **{"not": "geri cekil"}))

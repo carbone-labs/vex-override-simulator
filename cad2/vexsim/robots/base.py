@@ -37,6 +37,8 @@ class Robot:
     wheels: list = []
     drive = DriveParams()
     mechanisms: dict = {}
+    pil, mu_kat, jiro = 1.0, 1.0, None     # gerçek şart farkları (vexsim/sartlar.py); 1 = yok
+    yan_kat = dict(L=1.0, R=1.0)
     spawn_z = 0.0                   # kök gövdenin zeminden yüksekliği (xml'deki base pos z)
 
     def xml(self) -> str:
@@ -106,7 +108,7 @@ class Robot:
             if s:
                 self.goal[k] = min(hi, max(lo, self.goal[k] + s * v["speed"] * dt))
             # servo hedefi, hedefe motorun azami hızıyla yaklaşır (sıçrama yok)
-            step = v.get("tavan", v["speed"]) * dt          # tavan: gerçek ölçümden gelen en yüksek hız
+            step = v.get("tavan", v["speed"]) * self.pil * dt          # tavan: gerçek ölçümden gelen en yüksek hız
             self.target[k] += min(step, max(-step, self.goal[k] - self.target[k]))
             d.ctrl[v["act"]] = self.target[k]
         self._drive()
@@ -157,15 +159,17 @@ class Robot:
         FX = FY = TX = TY = TZ = 0.0                          # gövde merkezine toplam kuvvet ve moment (dünya)
         if fn > 1e-3 and rn > 1e-3:
             fx, fy, rx, ry = fx / fn, fy / fn, rx / rn, ry / rn
-            F_lat_center = 0.0
+            F_lat_center, mu = 0.0, P.mu * self.mu_kat
             ts = P.motors_per_side * P.stall_torque
             for s, cmd in (("L", self.cmd["left"]), ("R", self.cmd["right"])):
-                cmd = max(-1.0, min(1.0, cmd / P.hiz_kat))   # motor denetleyicisi istenen devri tutar; yalnız en yüksek hız düşer
+                kat = self.yan_kat[s]
+                w1, t1 = w0 * kat, ts * kat
+                cmd = max(-1.0, min(1.0, cmd / (P.hiz_kat * kat)))   # motor denetleyicisi istenen devri tutar; yalnız en yüksek hız düşer
                 ids = self._yan[s]
                 wv = side_v[s] / P.wheel_r
-                tau = 3.0 * ts * (cmd - wv / w0)
+                tau = 3.0 * t1 * (cmd - wv / w1)
                 # motor eğrisi: sürerken moment hızla doğrusal düşer; frenlerken (moment hıza ters) durma momentine kadar
-                tmax = ts * max(0.0, 1 - abs(wv) / w0) if tau * wv > 0 else ts
+                tmax = t1 * max(0.0, 1 - abs(wv) / w1) if tau * wv > 0 else t1
                 tau = max(-tmax, min(tmax, tau))
                 if s in self.coast and cmd == 0:
                     tau = 0.0
@@ -175,8 +179,8 @@ class Robot:
                     continue
                 for i in ids:
                     Ni = N[i]
-                    lon = max(-P.mu * Ni, min(P.mu * Ni, F * Ni / Ns))
-                    mu_s = P.mu_omni_side if self.wheels[i]["omni"] else P.mu
+                    lon = max(-mu * Ni, min(mu * Ni, F * Ni / Ns))
+                    mu_s = P.mu_omni_side if self.wheels[i]["omni"] else mu
                     vl = V[i][0] * rx + V[i][1] * ry
                     if P.lateral_center:
                         lat, F_lat_center = 0.0, F_lat_center - P.k_slip * vl
@@ -187,7 +191,7 @@ class Robot:
                     FX, FY = FX + gx, FY + gy
                     TX, TY, TZ = TX - az * gy, TY + az * gx, TZ + ax * gy - ay * gx
             if P.lateral_center:
-                g = P.mu * sum(N)
+                g = mu * sum(N)
                 F_lat_center = max(-g, min(g, F_lat_center / max(1, len(self.wheels))))
                 gx, gy = F_lat_center * rx, F_lat_center * ry
                 FX, FY, TX, TY = FX + gx, FY + gy, TX + oz * gy, TY - oz * gx       # gövde merkezinin altı, z = 0

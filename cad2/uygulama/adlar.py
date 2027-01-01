@@ -30,6 +30,10 @@ def RENK_AD(s):
 
 
 def okunur(x, robot=str, kimlikler=None):
+    return dil.birim(_okunur(x, robot, kimlikler))
+
+
+def _okunur(x, robot=str, kimlikler=None):
     """Olay ya da neden metni -> okunur metin. robot(i): i. robotun ekrandaki adı; kimlikler: {robot kimliği: adı}."""
     if dil.DIL == "en":
         from uygulama.ceviri_en import olay

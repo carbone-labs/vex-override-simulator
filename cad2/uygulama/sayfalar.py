@@ -14,10 +14,10 @@ from uygulama.dil import C, sayi
 from uygulama.kilavuz_metni import KONULAR
 from uygulama.saha import KAMERALAR
 from vexsim import olcum as olcumler
+from vexsim.yer import ORNEKLER, PROJELER, ornek_awp, ornekler
 
-KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GORSEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gorsel")
-ORNEK = os.path.join(KOK, "otonom", "senaryo_AWP_assembly2_sag_axon_sol")
+ORNEK = ornek_awp()
 
 
 def yazi(t, px=14, renk=None, baslik=False, sar=False):
@@ -57,7 +57,7 @@ class Resim(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#15181d"))
+        p.fillRect(self.rect(), QColor(tema.PANEL))
         if self.pm.isNull():
             return
         p.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -89,106 +89,80 @@ def sol_panel(baslik, en=280):
 
 # =============================================================================== ana sayfa
 class AnaSayfa(QWidget):
+    """Solda açık projenin ölçülü yerleşim planı; sağda başlangıç ve son projeler; altta işlere kısa yollar."""
+
     def __init__(self, ana):
         super().__init__(ana)
         self.ana = ana
+        self.setProperty("izgara", "1")
+        self.setAttribute(Qt.WA_StyledBackground)
         v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(0)
-        ust = QWidget()
-        ust.setMinimumHeight(300)
-        h = QHBoxLayout(ust)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(0)
-        k = QFrame()
-        k.setStyleSheet(f"QFrame {{ background:{tema.KIRMIZI}; }} QLabel {{ color:#ffffff; }}")
-        kv = QVBoxLayout(k)
-        kv.setContentsMargins(46, 24, 36, 24)
-        kv.addStretch()
-        x = QLabel(C("Otonomunu sahaya çıkmadan dene"))
-        x.setFont(tema.baslik(40))
-        x.setContentsMargins(0, 7, 0, 0)
-        x.setWordWrap(True)
-        kv.addWidget(x)
-        kv.addSpacing(12)
-        x = QLabel(C("VEXcode kodunu yaz, robotun gerçek fizikle 15 saniyeyi oynasın. Puan, AWP ve cezalar Override kılavuzu v2.1'e göre hesaplanır."))
-        x.setFont(tema.metin(16))
-        x.setWordWrap(True)
-        x.setMaximumWidth(520)
-        kv.addWidget(x)
-        kv.addSpacing(22)
+        v.setContentsMargins(24, 24, 24, 20)
+        v.setSpacing(18)
+        ust = QHBoxLayout()
+        ust.setSpacing(32)
+        from uygulama.plan import Plan
+        self.plan = Plan()
+        self.plan.setCursor(Qt.PointingHandCursor)
+        self.plan.setToolTip(C("Açık projenin başlangıç yerleri. Tıkla: projeyi aç."))
+        self.plan.tiklandi.connect(lambda: ana.sayfa("kod"))
+        ust.addWidget(self.plan, 60)
+        sag = QVBoxLayout()
+        sag.setSpacing(0)
+        x = yazi(C("Otonomunu sahaya çıkmadan dene"), 34, baslik=True, sar=True)
+        sag.addWidget(x)
+        sag.addSpacing(8)
+        sag.addWidget(yazi(C("VEXcode kodunu yaz, robotun fizik simülasyonunda 15 saniyeyi oynasın. Puan, AWP ve cezalar Override kılavuzu v2.1'e göre hesaplanır. Sürüş ve çarpışma fizikle hesaplanır; kıskacın tutması bir kuraldır."), 15, sar=True))
+        sag.addSpacing(16)
         dh = QHBoxLayout()
-        b = dugme(C("Örnek otonomu izle"), self.ornek_izle, yuk=42)
-        b.setStyleSheet("QPushButton { background:#ffffff; color:#0c0f14; font-weight:600; padding:0 20px; } QPushButton:hover { background:#e6e8ec; }")
-        dh.addWidget(b)
-        b = dugme(C("Kısa tanıtım turu"), ana.tur_baslat, yuk=42)
-        b.setStyleSheet("QPushButton { background:#7d1a20; color:#ffffff; padding:0 20px; } QPushButton:hover { background:#6a151a; }")
-        dh.addWidget(b)
+        dh.setSpacing(8)
+        dh.addWidget(dugme(C("Örnek otonomu izle"), self.ornek_izle, True, 40))
+        dh.addWidget(dugme(C("Kısa tanıtım turu"), ana.tur_baslat, yuk=40))
         dh.addStretch()
-        kv.addLayout(dh)
-        kv.addStretch()
-        h.addWidget(k, 45)
-        h.addWidget(Resim("saha.jpg", .5, .45), 55)
-        v.addWidget(ust, 44)
-        alt = QWidget()
-        h = QHBoxLayout(alt)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(1)
-        sol = QWidget()
-        sv = QVBoxLayout(sol)
-        sv.setContentsMargins(46, 22, 36, 18)
-        sv.addWidget(yazi(C("Son projeler"), 18, baslik=True))
+        sag.addLayout(dh)
+        sag.addSpacing(26)
+        dh = QHBoxLayout()
+        dh.setSpacing(8)
+        dh.addWidget(yazi(C("Son projeler"), 18, baslik=True), 1)
+        dh.addWidget(dugme(C("Yeni proje"), ana.yeni_proje, yuk=30))
+        dh.addWidget(dugme(C("Klasörden aç"), ana.proje_sec, yuk=30))
+        sag.addLayout(dh)
+        sag.addSpacing(4)
         from uygulama.mac_pencere import tablo
-        self.tablo = tablo(("Proje", "Robotlar", "Son sonuç"), 0)
-        self.tablo.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.tablo.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.tablo = tablo(("Proje", "Son sonuç"), 0)
+        self.tablo.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
         self.tablo.setCursor(Qt.PointingHandCursor)
         self.tablo.cellClicked.connect(lambda s, _: self.ac(s))
-        sv.addWidget(self.tablo, 1)
-        dh = QHBoxLayout()
-        dh.addWidget(dugme(C("Yeni proje"), ana.yeni_proje, True))
-        dh.addWidget(dugme(C("Klasörden aç"), ana.proje_sec))
-        b = QToolButton()
-        b.setText(C("Örnek projeler"))
-        b.setMinimumHeight(34)
-        b.setPopupMode(QToolButton.InstantPopup)
-        b.setMenu(ana.ornek_menusu())
-        dh.addWidget(b)
-        dh.addStretch()
-        sv.addLayout(dh)
-        h.addWidget(sol, 65)
-        sag = QWidget()
-        sag.setProperty("panel", "1")
-        sag.setAttribute(Qt.WA_StyledBackground)
-        gv = QVBoxLayout(sag)
-        gv.setContentsMargins(24, 22, 24, 12)
-        gv.setSpacing(0)
-        x = yazi(C("Ne yapmak istiyorsun?"), 18, baslik=True)
-        x.setContentsMargins(12, 0, 0, 8)
-        gv.addWidget(x)
-        for t, a, fn in (("Kendi robotumu eklemek", "STEP ya da STL dosyasından", lambda: ana.sayfa("rob")),
-                         ("Otonomu programa yazdırmak", "İki robot için plan ve kod", lambda: ana.sayfa("ur")),
-                         ("Rakibe karşı denemek", "2'ye 2 maç, canlı", lambda: ana.sayfa("mac")),
-                         ("Skills çalışmak", "60 saniye, tek robot", lambda: ana.sayfa("sk")),
-                         ("Takımları kaydetmek", "Robotlar, otonomlar, maç geçmişi", lambda: ana.sayfa("tak")),
-                         ("Nasıl kullanıldığını öğrenmek", "Kılavuz ve kısayollar", lambda: ana.sayfa("kil"))):
+        sag.addWidget(self.tablo, 1)
+        ust.addLayout(sag, 40)
+        v.addLayout(ust, 1)
+        alt = QWidget()
+        alt.setProperty("panel", "1")
+        alt.setAttribute(Qt.WA_StyledBackground)
+        g = QGridLayout(alt)
+        g.setContentsMargins(0, 0, 0, 0)
+        g.setSpacing(0)
+        for k, (t, a, fn) in enumerate((("Kendi robotumu eklemek", "STEP ya da STL dosyasından", lambda: ana.sayfa("rob")),
+                                        ("Otonomu programa yazdırmak", "İki robot için plan ve kod", lambda: ana.sayfa("ur")),
+                                        ("Rakibe karşı denemek", "2'ye 2 maç, canlı", lambda: ana.sayfa("mac")),
+                                        ("Skills çalışmak", "60 saniye, tek robot", lambda: ana.sayfa("sk")),
+                                        ("Takımları kaydetmek", "Robotlar, otonomlar, maç geçmişi", lambda: ana.sayfa("tak")),
+                                        ("Nasıl kullanıldığını öğrenmek", "Kılavuz ve kısayollar", lambda: ana.sayfa("kil")))):
             b = QPushButton(f"{C(t)}\n{C(a)}")
             b.setProperty("satir", "1")
             b.setCursor(Qt.PointingHandCursor)
-            b.setMinimumHeight(52)
+            b.setMinimumHeight(56)
             b.clicked.connect(lambda _, fn=fn: fn())
-            gv.addWidget(b)
-        gv.addStretch()
-        h.addWidget(sag, 35)
-        v.addWidget(alt, 56)
+            g.addWidget(b, k // 3, k % 3)
+        v.addWidget(alt)
 
     def tazele(self):
         """Son açılan projeler; azsa örneklerle tamamlanır."""
         from uygulama.ana import ROBOT_AD
         L = self.ana.son_projeler()
         var = {os.path.normcase(x["klasor"]) for x in L}
-        kok = os.path.join(KOK, "otonom")
-        for d in sorted(os.listdir(kok), key=lambda d: "AWP" not in d):
+        kok = ORNEKLER
+        for d in sorted(ornekler(), key=lambda d: "AWP" not in d):
             k = os.path.join(kok, d)
             if len(L) >= 5 or os.path.normcase(k) in var:
                 continue
@@ -199,14 +173,17 @@ class AnaSayfa(QWidget):
             except (OSError, ValueError, KeyError):
                 continue
         self.liste = L
+        from uygulama import plan
+        self.ana.ayak_izleri()
+        self.plan.goster(self.ana.pr.robotlar, plan.kunye(self.ana.pr, ROBOT_AD, self.ana.son_sonuc()), ROBOT_AD)
         self.tablo.setRowCount(len(L))
         for s, x in enumerate(L):
             r = x.get("sonuc")
             son = C("henüz çalıştırılmadı") if not r else C("{p} puan", p=r["puan"]) + (", AWP" if r["awp"] else "")
-            for k, t in enumerate((C(x["ad"]), ", ".join(ROBOT_AD.get(q, q) for q in x.get("robotlar") or ()), son)):
+            for k, t in enumerate((C(x["ad"]), son)):
                 it = QTableWidgetItem(t)
-                it.setToolTip(x["klasor"])
-                if k == 2 and not r:
+                it.setToolTip(", ".join(ROBOT_AD.get(q, q) for q in x.get("robotlar") or ()) + "\n" + x["klasor"])
+                if k == 1 and not r:
                     it.setForeground(QColor(tema.SOLUK))
                 self.tablo.setItem(s, k, it)
             self.tablo.setRowHeight(s, 38)
@@ -228,7 +205,9 @@ HAZIR = dict(
     assembly2=("assembly2.jpg", (("Sürüş", "6 teker, taraf başına 2 motor, tekerde 200 rpm"), ("En yüksek hız", "0,73 m/s"), ("Kaldırma", "DR4B, 4 motor"),
                                  ("Kıskaç", "Pnömatik, 155 ile 694 mm arası"), ("Kütle", "4,6 kg"))),
     axon=("axon.jpg", (("Sürüş", "4 teker, taraf başına 2 motor, tekerde 150 rpm"), ("En yüksek hız", "0,55 m/s"), ("Kaldırma", "Dikey, 2 motor; dönen kafa"),
-                       ("Kıskaç", "Pnömatik"), ("Kütle", "6,1 kg"))))
+                       ("Kıskaç", "Pnömatik"), ("Kütle", "6,1 kg"))),
+    ornek_robot=("ornek.jpg", (("Sürüş", "6 teker, taraf başına 2 motor, tekerde 200 rpm"), ("Kaldırma", "Asansör, 2 motor"), ("Kıskaç", "Pnömatik, 160 ile 560 mm arası"),
+                               ("Kütle", "5,5 kg"))))
 
 
 class Robotlar(QWidget):
@@ -247,6 +226,8 @@ class Robotlar(QWidget):
         k.setContentsMargins(18, 8, 18, 0)
         k.addWidget(dugme(C("CAD'den robot ekle"), ana.robot_ekle, True, 42))
         k.addWidget(yazi(C("STEP, STP ya da STL"), 13, tema.SOLUK))
+        k.addWidget(dugme(C("CAD'siz robot kur"), ana.basit_robot))
+        k.addWidget(dugme(C("Paylaşılan robotu aç"), ana.paylasilan_ac))
         v.addLayout(k)
         h.addWidget(w)
         orta = QWidget()
@@ -266,6 +247,10 @@ class Robotlar(QWidget):
         self.ad = yazi("", 28, baslik=True)
         ust.addWidget(self.ad, 1)
         ust.addWidget(dugme(C("Gerçek ölçüm..."), self.olcum))
+        self.b_duzenle = dugme(C("Düzenle..."), self.duzenle)
+        ust.addWidget(self.b_duzenle)
+        self.b_paylas = dugme(C("Paylaş..."), self.paylas)
+        ust.addWidget(self.b_paylas)
         ust.addWidget(dugme(C("Sahada dene"), self.dene))
         iv.addLayout(ust)
         self.alt = yazi("", 14, tema.SOLUK, sar=True)
@@ -326,19 +311,22 @@ class Robotlar(QWidget):
         if not 0 <= i < len(self.kimlik):
             return
         from uygulama.ana import ROBOT_AD
+        from uygulama.robot_kayit import cadsiz, duzenlenebilir
         r = self.kimlik[i]
         self.ad.setText(ROBOT_AD[r])
         if r in HAZIR:
             resim, oz = HAZIR[r]
             self.resim.pm = QPixmap(os.path.join(GORSEL, resim))
-            self.alt.setText(C("Hazır robot. Değerlerin bir kısmı tahmindir."))
+            self.alt.setText(C("Hazır örnek robot. Gerçek bir robotun CAD'i değildir.") if r == "ornek_robot" else C("Hazır robot. Değerlerin bir kısmı tahmindir."))
             oz = [(C(a), C(b)) for a, b in oz]
         else:
             resim = None
-            self.alt.setText(C("CAD'den kaydedildi."))
+            self.alt.setText(C("Ölçülerden kuruldu, CAD'i yok.") if cadsiz(r) else C("CAD'den kaydedildi."))
             oz = self._ozellik(r)
         o = olcumler.oku(r)
         oz = oz + [(C("Gerçek ölçüm"), C("Yok") if not o else C("Kullanılıyor") if o.get("acik") else C("Kayıtlı ama kapalı"))]
+        self.b_paylas.setVisible(r not in HAZIR)
+        self.b_duzenle.setVisible(r not in HAZIR and duzenlenebilir(r))
         self.resim.setVisible(resim is not None)
         self.bos.setVisible(resim is None)
         self.bos.setText(C("Görmek için sahada dene."))
@@ -370,6 +358,16 @@ class Robotlar(QWidget):
         i = self.liste.currentRow()
         if 0 <= i < len(self.kimlik) and self.ana.olcum_ac(self.kimlik[i]):
             self._secildi(i)
+
+    def duzenle(self):
+        i = self.liste.currentRow()
+        if 0 <= i < len(self.kimlik):
+            self.ana.robot_ekle(duzenle=self.kimlik[i])
+
+    def paylas(self):
+        i = self.liste.currentRow()
+        if 0 <= i < len(self.kimlik):
+            self.ana.robot_paylas(self.kimlik[i])
 
     def dene(self):
         i = self.liste.currentRow()
@@ -440,7 +438,7 @@ class Kilavuz(QWidget):
         g.setHorizontalSpacing(24)
         for k, (r, t, a) in enumerate((("saha.jpg", "1. Örneği aç", "Ana sayfada Örnek otonomu izle düğmesine bas ya da bir örnek proje seç."),
                                        ("assembly2.jpg", "2. Çalıştır", "F5'e bas. İki robot 15 saniyede 60 puan ve AWP alır."),
-                                       ("axon.jpg", "3. Bir sayıyı değiştir", "Kodun başındaki bir mesafeyi değiştir. Maç kendiliğinden baştan oynar, akışta hangi görevin bozulduğunu gör."))):
+                                       ("ornek.jpg", "3. Bir sayıyı değiştir", "Kodun başındaki bir mesafeyi değiştir. Maç kendiliğinden baştan oynar, akışta hangi görevin bozulduğunu gör."))):
             x = Resim(r)
             x.setFixedHeight(180)
             g.addWidget(x, 0, k)
@@ -551,6 +549,8 @@ class Ayarlar(QWidget):
         self._grup("Görünüm")
         self.c_dil = self._secim("Dil", "Türkçe / English", [("Türkçe", "tr"), ("English", "en")], dil.DIL, lambda x: self._yeniden("dil", x, dil.DIL, self.c_dil))
         self.c_tema = self._secim("Tema", "Koyu ya da açık renkler", [(C("Koyu"), "koyu"), (C("Açık"), "acik")], tema.AD, lambda x: self._yeniden("tema", x, tema.AD, self.c_tema))
+        self.c_birim = self._secim("Uzunluk birimi", "Ekrandaki ölçüler; kodun birimi değişmez", [(C("Milimetre"), "mm"), (C("İnç"), "in")], dil.BIRIM,
+                                   lambda x: self._yeniden("birim", x, dil.BIRIM, self.c_birim))
         self.c_punto = self._secim("Kod yazı boyutu", "", [(str(n), n) for n in (11, 12, 13, 14, 15, 16, 18)], a.ayar_al("punto", 13, int), self._punto)
         self._grup("Açılış")
         self.c_acilis = self._secim("Uygulama açılınca", "Ana sayfa ya da son proje", [(C("Ana sayfa"), "ana"), (C("Son proje"), "kod")], a.ayar_al("acilis", "ana"), lambda x: a.ayar_yaz("acilis", x))
@@ -566,7 +566,7 @@ class Ayarlar(QWidget):
         self.k_ses = self._kutu("Jenerik sesi", "Yeni maç sonucu gelince kısa bir ses çalar", a.ayar_al("gercek_ses", False, bool), lambda on: a.ayar_yaz("gercek_ses", on))
         self.k_anlatim = self._kutu("Sesli anlatım", "Sonuçları ve sıradaki maçı Windows'un konuşma sesiyle okur", a.ayar_al("gercek_anlatim", False, bool), lambda on: a.ayar_yaz("gercek_anlatim", on))
         self._grup("Dosyalar ve bilgi")
-        self._dugme("Proje klasörü", "Klasörü göster", os.path.join("cad2", "projeler"), self._klasor)
+        self._dugme("Proje klasörü", "Klasörü göster", PROJELER, self._klasor)
         self._dugme("Sürüm ve kurallar", "Hakkında", C("Override kılavuzu v2.1"), self._hakkinda)
 
     def _satir(self, ad, w, acik):
@@ -654,11 +654,10 @@ class Ayarlar(QWidget):
             s.update()
 
     def _klasor(self):
-        from uygulama.ana import PROJELER
         os.makedirs(PROJELER, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(PROJELER))
 
     def _hakkinda(self):
-        QMessageBox.information(self, C("Hakkında"), C("VEX Otonom Simülatörü") + "\n\n" + C(
+        QMessageBox.information(self, C("Hakkında"), "Synapse\n" + C("VEX V5 Override için otonom simülatörü") + "\n\n" + C(
             "Kurallar VEX V5 Override oyun kılavuzu v2.1'e göredir. Fizik motoru MuJoCo'dur. Program VEX Robotics'in ürünü değildir.\n\n"
             "Projeler, robotlar ve takım kayıtları yalnız bu bilgisayarda durur."))

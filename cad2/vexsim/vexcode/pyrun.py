@@ -11,7 +11,8 @@ sonsuz döngü simülasyonu kilitlemez. Çalışan satır sys.settrace ile izlen
 Kodun en üst düzeyi (aygıt tanımları, kalibrasyon) maç öncesi anında çalışır; sonra autonomous() çağrılır
 (Competition(driver, autonomous) ile verilen ya da 'autonomous' adlı fonksiyon).
 """
-import builtins
+import difflib
+import enum
 import math
 import re
 import sys
@@ -20,11 +21,11 @@ import types
 
 from . import api
 from .api import Blocker, VexError
-from .interp import CppError
+from .guvenlik import MODULLER, GuvenlikHatasi, derle, koru, modul, sade, yerlesikler
+from .interp import CppError, _anlasilir
 
 DOSYA = "<robot>"
 SATIR_DILIMI = 400          # beklemeden bu kadar satır çalışınca sıra simülasyona geçer (bir tik)
-IZINLI_MODUL = {"math", "random"}
 
 
 class _Dur(BaseException):
@@ -41,15 +42,14 @@ class _Sar:
     """C++ API nesnesini Python adlarıyla sarar: drive_for -> driveFor; bekleten komutlarda programı bekletir."""
 
     def __init__(self, prog, obj, ad):
-        object.__setattr__(self, "_p", prog)
-        object.__setattr__(self, "_o", obj)
-        object.__setattr__(self, "_ad", ad)
+        for k, v in (("__p", prog), ("__o", obj), ("__ad", ad)):        # çift alt çizgili ada robot kodundan ulaşılamaz (guvenlik.py)
+            object.__setattr__(self, k, v)
 
     def __getattr__(self, name):
-        o = self._o
+        o, prog = _ic(self), _ic(self, "__p")
         hedef = _OZEL.get(name) or _camel(name)
-        if not hasattr(o, hedef):
-            raise AttributeError(f"'{self._ad}' object has no attribute '{name}'")
+        if hedef.startswith("_") or not hasattr(o, hedef) or not (callable(getattr(o, hedef)) or isinstance(getattr(o, hedef), (bool, int, float, str))):
+            raise AttributeError(f"'{_ic(self, '__ad')}' object has no attribute '{name}'")
         f = getattr(o, hedef)
         if not callable(f):
             return f
@@ -67,9 +67,9 @@ class _Sar:
                 a.append(False)
             r = f(*[_ac(x) for x in a])
             if isinstance(r, Blocker):
-                self._p._engelle(r)
+                prog._engelle(r)
                 return None
-            return r
+            return sade(r)
         return cagir
 
 
@@ -77,8 +77,12 @@ _OZEL = {"is_done": "isDone", "is_spinning": "isSpinning", "is_moving": "isMovin
          "set_turn_constant": "setTurnConstant", "set_turn_threshold": "setTurnThreshold", "set_max_torque": "setMaxTorque"}
 
 
+def _ic(s, ad="__o"):
+    return object.__getattribute__(s, ad)
+
+
 def _ac(x):
-    return x._o if isinstance(x, _Sar) else x
+    return _ic(x) if type(x) is _Sar else x
 
 
 class _Sabitler:
@@ -96,7 +100,6 @@ def ad_alani(ctx, prog):
     class Brain:
         def __init__(self):
             b = api.Brain(ctx)
-            self._b = b
             self.screen = sar(b.Screen, "Screen")
             self.timer = _Timer(b.Timer)
             self.three_wire_port = _Ports()
@@ -104,16 +107,16 @@ def ad_alani(ctx, prog):
 
     class _Timer:
         def __init__(self, t):
-            self._t = t
+            setattr(self, "__t", t)
 
         def time(self, units=api.msec):
-            return self._t.time(units)
+            return sade(getattr(self, "__t").time(units))
 
         def value(self):
-            return self._t.time(api.seconds)
+            return sade(getattr(self, "__t").time(api.seconds))
 
         def clear(self):
-            self._t.clear()
+            getattr(self, "__t").clear()
 
         reset = clear
 
@@ -166,16 +169,22 @@ def ad_alani(ctx, prog):
             return _Sabitler(position=lambda *a: 0, pressing=lambda *a: False, pressed=lambda *a: None,
                              released=lambda *a: None, changed=lambda *a: None, print=lambda *a: None)
 
-    class Thread:
-        def __init__(self, f, *a):
-            raise VexError("Thread bu simülasyonda henüz desteklenmiyor")
+    def Thread(f, args=()):
+        return P.gorev_ac(f, args if isinstance(args, tuple) else (args,))
+
+    def sensor(sinif):
+        return lambda port=None, *a: sar(sinif(ctx, port, *a), sinif.__name__)
 
     def wait(t, units=api.msec):
         end = ctx.now() + api._ms(t, units)
         P._engelle(Blocker(lambda: ctx.now() >= end - 1e-9, f"wait {t} {units}"))
 
     a = api
+    renk = _Sabitler(**{k.upper(): k for k in api.RENKLER})
     ns = dict(
+        Rotation=sensor(a.Rotation), Distance=sensor(a.Distance), Optical=sensor(a.Optical), Limit=sensor(a.Limit), Bumper=sensor(a.Limit), Encoder=sensor(a.Encoder),
+        Potentiometer=sensor(a.Potentiometer), PotentiometerV2=sensor(a.Potentiometer), Line=sensor(a.Line), Color=renk,
+        LedStateType=_Sabitler(ON=True, OFF=False), FontType=_Sabitler(**{f.upper(): f for f in api.YAZI_TIPLERI}),
         Brain=Brain, Motor=Motor, MotorGroup=MotorGroup, Inertial=Inertial, Gps=Gps, SmartDrive=SmartDrive, DriveTrain=DriveTrain, DigitalOut=DigitalOut,
         Pneumatics=Pneumatics, Competition=Competition, Controller=Controller, Thread=Thread, wait=wait, sleep=wait,
         Ports=_Sabitler(**{f"PORT{i}": i for i in range(1, 22)}),
@@ -195,135 +204,258 @@ def ad_alani(ctx, prog):
 # ----------------------------------------------------------------------------- program
 class PyProgram:
     """Bir robotun Python programı. Program (C++) ile aynı arayüz: start(), tick(), stop(), current_line, status, done, error."""
+    DILIM = SATIR_DILIMI
 
     def __init__(self, path, ctx, source=None):
         self.path, self.ctx = path, ctx
         self.source = source if source is not None else open(path, encoding="utf8").read()
-        self.current_line, self.status, self.done, self.error = None, "", False, None
-        self.oto_fonk = None
-        self._anlik = True                  # en üst düzey: maç öncesi, beklemeler anında geçer
-        self._dur = False
-        self._sira = threading.Event()      # simülasyon -> program: devam et
-        self._dondu = threading.Event()     # program -> simülasyon: sırayı bıraktım
-        self._sayac = 0
-        self._th = None
-        self._bekleyen = None
+        self._kur()
         try:
-            self.kod = compile(self.source, DOSYA, "exec")
+            self.kod = derle(self.source, DOSYA)
         except SyntaxError as e:
             raise CppError(e.lineno or 1, _sozdizimi_tr(e)) from None
+        except GuvenlikHatasi as e:
+            raise CppError(e.satir, str(e)) from None
         vex = types.ModuleType("vex")
         vex.__dict__.update(ad_alani(ctx, self))
         self.g = {"__name__": "__main__", "__builtins__": _yerlesik(vex, ctx)}
 
+    def _kur(self):
+        """Yürütme durumu (Python ve C++ programlarında ortak)."""
+        self.current_line, self.status, self.done, self.error = None, "", False, None
+        self.oto_fonk = None
+        self._anlik = True                  # en üst düzey: maç öncesi, beklemeler anında geçer
+        self._dur = False
+        self._sayac = 0
+        self._ana = self._su = _Akis()      # _su: o an çalışan akış (hep tek akış çalışır)
+        self._gorevler = []                 # Thread / task ile başlatılan akışlar
+
     # --- program iş parçacığı tarafı
+    def _satir_no(self, frame):
+        return frame.f_lineno
+
     def _iz(self, frame, event, arg):
         if frame.f_code.co_filename != DOSYA:
             return None
         if event == "line":
-            self.current_line = frame.f_lineno
+            ln = self._satir_no(frame)
+            if ln:
+                self._su.satir = ln
+                if self._su is self._ana:
+                    self.current_line = ln
             self._sayac += 1
-            if self._sayac >= SATIR_DILIMI:
-                if self._anlik:
+            if self._sayac >= (self.DILIM if self._su.bos < 100 else 40):        # beklemesiz döngü simülasyonu yavaşlatmasın
+                if self._anlik and self._su is self._ana:
                     if self._sayac >= 200000:
-                        raise CppError(frame.f_lineno, "maç öncesi kod bitmiyor (sonsuz döngü?); bekleyen döngüleri autonomous() içine alın")
+                        raise CppError(self.current_line or 1, "maç öncesi kod bitmiyor (sonsuz döngü?); bekleyen döngüleri autonomous() içine alın")
                 else:
+                    self._su.bos += 1
+                    if self._su.bos == 100:           # 1 saniyedir hiç beklemeden dönüyor: gerçek beyinde de öbür işleri aç bırakır
+                        self.ctx.warn(f"satır {ln or '?'}: döngüde bekleme yok; döngünün içine wait(10, msec) ekleyin")
                     self._birak()
         return self._iz
 
     def _birak(self):
         """Sırayı simülasyona bırak, bir sonraki tiki bekle."""
         self._sayac = 0
-        self._dondu.set()
-        self._sira.wait()
-        self._sira.clear()
-        if self._dur:
+        a = self._su
+        a.dondu.set()
+        a.sira.wait()
+        a.sira.clear()
+        if self._dur or a.dur:
             raise _Dur()
 
     def _engelle(self, b):
-        if self._anlik:
+        a = self._su
+        if self._anlik and a is self._ana:
             return
-        self.status = b.desc
+        if a is self._ana:
+            self.status = b.desc
+        a.bos = 0
         while not b.done():
-            self._bekleyen = b            # simülasyon tarafı bitişi kendisi denetler; bitene dek bu iş parçacığını uyandırmaz
+            a.bekleyen = b                # simülasyon tarafı bitişi kendisi denetler; bitene dek bu iş parçacığını uyandırmaz
             self._birak()
 
-    def _calis(self):
-        sys.settrace(self._iz)
+    def _basla_bekle(self, a):
+        a.sira.wait()
+        a.sira.clear()
+        if self._dur or a.dur:
+            raise _Dur()
+
+    def _govde(self):
+        exec(self.kod, self.g)
+        self._anlik = False
+        f = self.oto_fonk or self.g.get("autonomous")
+        if not callable(f):
+            raise CppError(1, "autonomous fonksiyonu yok (def autonomous(): ... ya da Competition(driver_control, autonomous))")
+        self.status = "autonomous() başladı"
+        self._birak()                     # maç öncesi bitti; ilk tikte otonom başlar
+        f()
+        self.status = "autonomous() bitti"
+
+    def _hata(self, e, a):
+        """Kullanıcı kodunun hatası -> error, status."""
+        if isinstance(e, CppError):
+            self.error = str(e)
+        else:
+            line = _satir(e) or a.satir or 1
+            self.error = f"satır {line}: {_hata_tr(e, self.source, line, self.g)}"
+        self.status = f"HATA {self.error}"
+
+    def _calis(self, a, is_):
+        e = None
         try:
-            self._sira.wait()
-            self._sira.clear()
-            exec(self.kod, self.g)
-            self._anlik = False
-            f = self.oto_fonk or self.g.get("autonomous")
-            if not callable(f):
-                raise CppError(1, "autonomous fonksiyonu yok (def autonomous(): ... ya da Competition(driver_control, autonomous))")
-            self.status = "autonomous() başladı"
-            self._birak()                     # maç öncesi bitti; ilk tikte otonom başlar
-            f()
-            self.status = "autonomous() bitti"
+            with koru():
+                sys.settrace(self._iz)
+                try:
+                    self._basla_bekle(a)
+                    is_()
+                finally:
+                    sys.settrace(None)
         except _Dur:
             pass
-        except CppError as e:
-            self.error, self.status = str(e), f"HATA {e}"
-        except BaseException as e:                       # noqa: BLE001 - kullanıcı kodunun her hatası raporlanır
-            line = _satir(e) or self.current_line or 1
-            msg = _hata_tr(e, self.source, line, self.g)
-            self.error, self.status = f"satır {line}: {msg}", f"HATA satır {line}: {msg}"
+        except BaseException as x:                           # noqa: BLE001 - kullanıcı kodunun her hatası raporlanır
+            e = x
+        try:
+            if e is not None:
+                self._hata(e, a)
+        except Exception:                                    # hata iletisi hazırlanamadı: yine de sessiz kalma
+            self.error = f"satır {a.satir or 1}: {type(e).__name__}: {e}"
+            self.status = f"HATA {self.error}"
         finally:
-            sys.settrace(None)
-            self.done = True
-            self.current_line = None
-            self._dondu.set()
+            a.bitti = True
+            if a is self._ana:
+                self.done = True
+                self.current_line = None
+            a.dondu.set()
+
+    def gorev_ac(self, f, args=()):
+        """Thread(f) / task(f): ana programla sırayla çalışan ikinci akış. İlk adımını bir sonraki tikte atar."""
+        if not callable(f):
+            raise VexError("Thread / task bir fonksiyon ister")
+        if len(self._gorevler) >= 32:
+            raise VexError("çok fazla görev (thread) açıldı; döngü içinde açılıyor olabilir")
+        a = _Akis()
+        a.th = threading.Thread(target=self._calis, args=(a, lambda: f(*args)), daemon=True, name="vex-gorev")
+        a.th.start()
+        self._gorevler.append(a)
+        return Gorev(self, a)
 
     # --- simülasyon tarafı
-    def _adim(self):
-        b = self._bekleyen
+    def _adim(self, a):
+        b = a.bekleyen
         if b is not None:
             if not b.done():
                 return                      # komut sürüyor: iş parçacığına geçmeye gerek yok (hız)
-            self._bekleyen = None
-        self._dondu.clear()
-        self._sira.set()
-        if not self._dondu.wait(10.0):
+            a.bekleyen = None
+        self._su, self._sayac = a, 0
+        a.dondu.clear()
+        a.sira.set()
+        if not a.dondu.wait(10.0):
             self._dur = True
             self.done, self.error = True, "program yanıt vermiyor (10 s)"
 
     def start(self):
-        self._th = threading.Thread(target=self._calis, daemon=True, name="vex-python")
-        self._th.start()
-        self._adim()                     # en üst düzey (anında) + otonom başında dur
+        a = self._ana
+        a.th = threading.Thread(target=self._calis, args=(a, self._govde), daemon=True, name="vex-python")
+        a.th.start()
+        self._adim(a)                     # en üst düzey (anında) + otonom başında dur
         if self.error and "satır" in self.error:
             m = re.match(r"satır (\d+): (.*)", self.error)
             raise CppError(int(m[1]), m[2])
         self.current_line, self.status = None, "hazır (maç öncesi kod bitti)"
 
     def tick(self):
-        if self.done:
-            return
-        self._adim()
         if self.error:
+            return
+        if not self.done:
+            self._adim(self._ana)
+        for a in self._gorevler:             # otonom fonksiyonu bitse de görevler sürer (V5'teki gibi)
+            if not a.bitti and not self.error:
+                self._adim(a)
+        if len(self._gorevler) > 8:
+            self._gorevler = [a for a in self._gorevler if not a.bitti]
+        if self.error:
+            self.done = True
             self.ctx.match.log(f"r{self.ctx.idx} PROGRAM HATASI: {self.error}")
 
     def stop(self):
-        if self._th is not None and self._th.is_alive() and not self.done:
-            self._dur = True
-            self._sira.set()
-            self._th.join(2.0)
+        self._dur = True
+        L = [a for a in (self._ana, *self._gorevler) if a.th is not None and a.th.is_alive() and not a.bitti]
+        for a in L:
+            a.sira.set()
+        for a in L:
+            a.th.join(2.0)
         self.done = True
 
 
+class _Akis:
+    """Programın bir akışı: ana program ya da bir görev. Simülasyonla kilit adımlı çalışır."""
+
+    def __init__(self):
+        self.sira, self.dondu = threading.Event(), threading.Event()      # simülasyon -> program: devam et; program -> simülasyon: bıraktım
+        self.bekleyen, self.bitti, self.dur, self.satir, self.th = None, False, False, None, None
+        self.bos = 0                                                      # bekleme görmeden geçen tik sayısı
+
+
+class Gorev:
+    """Kodun elindeki thread / task nesnesi."""
+
+    def __init__(self, prog, a):
+        setattr(self, "__p", prog)
+        setattr(self, "__a", a)
+
+    def join(self, *_):
+        a = getattr(self, "__a")
+        getattr(self, "__p")._engelle(Blocker(lambda: a.bitti, "thread bekleniyor"))
+
+    def stop(self):
+        a, p = getattr(self, "__a"), getattr(self, "__p")
+        a.dur = True
+        if p._su is a:
+            raise _Dur()
+        a.bitti = True
+        a.sira.set()
+
+    interrupt = suspend = stop
+
+    def joinable(self):
+        return not getattr(self, "__a").bitti
+
+    def detach(self):
+        pass
+
+    def setPriority(self, *_):
+        pass
+
+    set_priority = setPriority
+
+    def resume(self):
+        pass
+
+
 # ----------------------------------------------------------------------------- yardımcılar
+def _zaman(ctx, vex):
+    """time modülü: saat simülasyonun saatidir."""
+    bekle = lambda bolen: lambda t=0: vex.wait(t / bolen, "seconds")
+    ms = lambda: int(ctx.now() * 1000)
+    return _Sabitler(sleep=bekle(1), sleep_ms=bekle(1000), sleep_us=bekle(1e6), time=ctx.now, monotonic=ctx.now, perf_counter=ctx.now, ticks_ms=ms,
+                     ticks_us=lambda: int(ctx.now() * 1e6), ticks_diff=lambda a, b: a - b, ticks_add=lambda a, b: a + b)
+
+
+def _enum():
+    return _Sabitler(Enum=enum.Enum, IntEnum=enum.IntEnum, auto=enum.auto)
+
+
 def _yerlesik(vex, ctx):
-    b = dict(builtins.__dict__)
-    gercek_import = builtins.__import__
+    b = yerlesikler()
+    M = dict({a: modul(a) for a in MODULLER}, vex=vex, time=_zaman(ctx, vex), sys=_Sabitler(version="3.8", implementation=_Sabitler(name="micropython")), enum=_enum())
+    M["urandom"] = M["random"]
 
     def imp(name, globals=None, locals=None, fromlist=(), level=0):
-        if name == "vex":
-            return vex
-        if name.split(".")[0] in IZINLI_MODUL:
-            return gercek_import(name, globals, locals, fromlist, level)
-        raise ImportError(f"'{name}' modülü simülasyonda yok (izinli: vex, {', '.join(sorted(IZINLI_MODUL))})")
+        if name in M and not level:
+            return M[name]
+        raise ImportError(f"'{name}' modülü simülasyonda yok (izinli: vex, {', '.join(a for a in sorted(M) if a != 'vex')})")
     b["__import__"] = imp
     b["print"] = lambda *a, sep=" ", **k: ctx.screen.append(sep.join(map(str, a)))      # konsol çıktısı robot ekranı listesine
     b["input"] = None
@@ -353,7 +485,6 @@ def _sozdizimi_tr(e):
 
 
 def _hata_tr(e, source, line, ns):
-    from .interp import _anlasilir
     lines = source.splitlines()
     text = lines[line - 1] if 0 < line <= len(lines) else ""
     if isinstance(e, VexError):
@@ -366,10 +497,9 @@ def _hata_tr(e, source, line, ns):
         m = re.search(r"has no attribute '(\w+)'", str(e))
         v = m and re.search(rf"(\w+)\s*\.\s*{m[1]}\b", text)
         if v:
-            import difflib
             obj = ns.get(v[1])
             if isinstance(obj, _Sar):
-                adlar = [re.sub(r"([A-Z])", r"_\1", a).lower() for a in dir(obj._o) if not a.startswith("_")]
+                adlar = [re.sub(r"([A-Z])", r"_\1", a).lower() for a in dir(_ic(obj)) if not a.startswith("_")]
             else:
                 adlar = [a for a in dir(obj) if not a.startswith("_")]
             oneri = difflib.get_close_matches(m[1], adlar, 1)

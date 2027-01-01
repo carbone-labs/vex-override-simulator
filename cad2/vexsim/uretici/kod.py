@@ -11,17 +11,17 @@ sabitlerle yazılan kod aynı hareketi yapar. Kalan küçük hatalar sonraki tur
 """
 import math
 import os
+import re
 
 import numpy as np
 
 from vexsim.robots import kayitli
 
-KOK = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ORNEK = os.path.join(KOK, "otonom")
+from ..yer import ORNEKLER as ORNEK
 DON_ESIK = 1.0
 KAZANCLAR = (6.0, 4.5, 3.5, 2.5, 1.8, 1.2)          # dönüş kazancı adayları; robota uyan en hızlısı seçilir (don_kazanci)
 OLCUM = "olcum"
-ROBOT_AD = {"assembly2": "Assembly 2", "axon": "AXON"}
+ROBOT_AD = {"assembly2": "Assembly 2", "axon": "AXON", "ornek_robot": "Örnek robot"}
 
 
 # ----------------------------------------------------------------------------- robotun kod adları
@@ -59,15 +59,67 @@ def adlar(ad, dil):
     return out
 
 
+DUZ_CPP = """// Yonu sensorle tutarak duz git: sol ve sag motorlar esit guclu degilse bile robot yana kaymaz.
+// mesafe: mm (eksi = geri), hiz: yuzde, yon: tutulacak yon (derece), sinir: en cok sure (ms)
+void duzGit(double mesafe, double hiz, double yon, double sinir) {{
+  double bas = Brain.Timer.time(msec);
+  double hedef = mesafe * {k:.5f};   // mm -> motor derecesi
+  double sol0 = SolSurus.position(degrees), sag0 = SagSurus.position(degrees);
+  while (Brain.Timer.time(msec) - bas < sinir) {{
+    double kalan = hedef - (SolSurus.position(degrees) - sol0 + SagSurus.position(degrees) - sag0) / 2;
+    if (fabs(kalan) < 4) break;
+    double v = fmin({dur:.2f} * sqrt(fabs(kalan)), {son:.3f} * fabs(kalan) + 1.7);   // hedefe yaklasinca yavasla
+    if (v > hiz) v = hiz;
+    if (kalan < 0) v = -v;
+    double duzelt = (yon - {imu}.rotation(degrees)) * {tut:g};
+    SolSurus.spin(forward, v + duzelt, percent);
+    SagSurus.spin(forward, v - duzelt, percent);
+    wait(10, msec);
+  }}
+  {surus}.stop(brake);
+}}
+"""
+DUZ_PY = """# Yonu sensorle tutarak duz git: sol ve sag motorlar esit guclu degilse bile robot yana kaymaz.
+# mesafe: mm (eksi = geri), hiz: yuzde, yon: tutulacak yon (derece), sinir: en cok sure (ms)
+def duz_git(mesafe, hiz, yon, sinir):
+    bas = brain.timer.time(MSEC)
+    hedef = mesafe * {k:.5f}   # mm -> motor derecesi
+    sol0, sag0 = sol_surus.position(DEGREES), sag_surus.position(DEGREES)
+    while brain.timer.time(MSEC) - bas < sinir:
+        kalan = hedef - (sol_surus.position(DEGREES) - sol0 + sag_surus.position(DEGREES) - sag0) / 2
+        if abs(kalan) < 4:
+            break
+        v = min(hiz, {dur:.2f} * abs(kalan) ** 0.5, {son:.3f} * abs(kalan) + 1.7)   # hedefe yaklasinca yavasla
+        if kalan < 0:
+            v = -v
+        duzelt = (yon - {imu}.rotation(DEGREES)) * {tut:g}
+        sol_surus.spin(FORWARD, v + duzelt, PERCENT)
+        sag_surus.spin(FORWARD, v - duzelt, PERCENT)
+        wait(10, MSEC)
+    {surus}.stop(BRAKE)
+"""
+TUT = 4.0                       # yön tutma: 1 derece sapmada her yana eklenen hız (yüzde)
+
+
+def duz_islevi(A, dil):
+    """Kodun başına yazılan düz sürüş fonksiyonu; robotun teker ve dişli bilgisi port bölümünden okunur."""
+    m = re.search(r"(?:smartdrive|SmartDrive)\(\w+, \w+, \w+, ([\d.]+), [\d.]+, [\d.]+, \w+, ([\d.]+)\)", A["ayar"])
+    yol, oran = float(m[1]), float(m[2])
+    kart = re.search(r"(?i)ratio_?(\d+)_1", A["ayar"])
+    dps = {6: 600, 18: 200, 36: 100}[int(kart[1]) if kart else 18] * 6.0
+    dur = 100 * math.sqrt(2 * 2500 / yol * 360 * oran) / dps                     # 2,5 m/s² yavaşlama (driveFor ile aynı)
+    return (DUZ_CPP if dil == "cpp" else DUZ_PY).format(k=360 * oran / yol, dur=dur, son=800 / dps, imu=A["imu"], surus=A["surus"], tut=TUT)
+
+
 # ----------------------------------------------------------------------------- adımlar -> satırlar
-def _govde(adimlar, A, dil, sayi):
-    """autonomous() gövdesi. sayi(k, tur) -> koda yazılacak ifade."""
+def _govde(adimlar, A, dil, sayi, yon=None):
+    """autonomous() gövdesi. sayi(k, tur) -> koda yazılacak ifade. yon(k): k. dönüşte verilen yönün ifadesi (None: henüz dönülmedi)."""
     cpp = dil == "cpp"
     S, out = A["surus"], []
     im = "//" if cpp else "#"
     son = ";" if cpp else ""
     ek = lambda t: out.append("  " * (1 if cpp else 2) + t)
-    zaman = None
+    zaman, esik, son_don = None, DON_ESIK, None
 
     def sinir(ms):
         nonlocal zaman
@@ -81,7 +133,15 @@ def _govde(adimlar, A, dil, sayi):
             ek(f"{im} {a['metin']}")
         elif t == "don":
             sinir(2000)
-            ek(f"{S}.turnToHeading({sayi(k, 'YON')}, degrees);" if cpp else f"{S}.turn_to_heading({sayi(k, 'YON')}, DEGREES)")
+            son_don = k
+            if a.get("esik", DON_ESIK) != esik:
+                esik = a.get("esik", DON_ESIK)
+                ek(f"{S}.setTurnThreshold({esik:g});" if cpp else f"{S}.set_turn_threshold({esik:g})")
+            h = a.get("hiz")
+            ek(f"{S}.turnToRotation({sayi(k, 'YON')}, degrees{f', {h}, velocityUnits::pct' if h else ''});" if cpp else
+               f"{S}.turn_to_rotation({sayi(k, 'YON')}, DEGREES{f', {h}, PERCENT' if h else ''})")
+        elif t == "sur" and a.get("tut") and A["imu"]:
+            ek(f"{'duzGit' if cpp else 'duz_git'}({'-' if a['geri'] else ''}{sayi(k, 'MM')}, {a['hiz']}, {yon(son_don)}, {a.get('ms', 3000)}){son}")
         elif t in ("sur", "carp"):
             sinir(a.get("ms", 3000) if t == "sur" else sayi(k, "SURE"))
             if cpp:
@@ -114,7 +174,7 @@ def _govde(adimlar, A, dil, sayi):
     return out
 
 
-ACIKLAMA = dict(YON="derece: {n}. donus", MM="{n}. surus", SURE="ms: toggle'a carpinca yaslanip bekleme")
+ACIKLAMA = dict(YON="derece (baslangica gore, saga +): {n}. donus", MM="{n}. surus", SURE="ms: toggle'a carpinca yaslanip bekleme")
 
 
 def yaz(ad, taraf, adimlar, sabit, dil, baslik, kazanc):
@@ -132,7 +192,12 @@ def yaz(ad, taraf, adimlar, sabit, dil, baslik, kazanc):
             if tur == "SURE":
                 not_ = ACIKLAMA["SURE"]
             sat.append(f"const double {n:8s} = {v:>6s};   // {not_}" if cpp else f"{n:8s} = {v:>6s}   # {not_}")
-    govde = _govde(adimlar, A, dil, lambda k, t: isim[(k, t)])
+    jiro = " * JIRO" if A["imu"] and sira["YON"] else ""
+    if jiro:
+        n = "robotu elle tam 10 tur cevirin; JIRO = ekranda okunan derece / 3600"
+        sat.insert(0, f"const double JIRO     = 1.0000;   // yon sensoru ayari: {n}" if cpp else f"JIRO     = 1.0000   # yon sensoru ayari: {n}")
+    govde = _govde(adimlar, A, dil, lambda k, t: isim[(k, t)] + (jiro if t == "YON" else ""), lambda k: "0" if k is None else isim[(k, "YON")] + jiro)
+    duz = duz_islevi(A, dil) + "\n" if A["imu"] and any(a.get("tut") for a in adimlar) else ""
     if cpp:
         bas = "\n".join(["/*----------------------------------------------------------------------------*/"] + [f"/*  {b}" for b in baslik]
                         + ["/*----------------------------------------------------------------------------*/"])
@@ -141,7 +206,7 @@ def yaz(ad, taraf, adimlar, sabit, dil, baslik, kazanc):
         return (f"{bas}\n#include \"vex.h\"\n\nusing namespace vex;\n\n{A['ayar']}\n\n"
                 "// ============================ ayarlar =======================================\n"
                 "// Bu sayilari simulasyon hesapladi; gercek robotta once buradan duzeltin.\n" + "\n".join(sat)
-                + f"\n\nvoid pre_auton(void) {{\n{kal}{kapa}}}\n\nvoid autonomous(void) {{\n  Brain.Timer.clear();\n  {A['surus']}.setStopping(brake);\n"
+                + f"\n\n{duz}void pre_auton(void) {{\n{kal}{kapa}}}\n\nvoid autonomous(void) {{\n  Brain.Timer.clear();\n  {A['surus']}.setStopping(brake);\n"
                 f"  {A['surus']}.setTurnVelocity(100, percent);\n  {A['surus']}.setTurnConstant({kazanc});\n  {A['surus']}.setTurnThreshold({DON_ESIK:g});\n"
                 + "\n".join(govde) + "\n  Brain.Screen.print(\"bitti %.1f s\", Brain.Timer.time(sec));\n}\n\n"
                 "void usercontrol(void) {\n  while (true) {\n    wait(20, msec);\n  }\n}\n\nint main() {\n  Competition.autonomous(autonomous);\n"
@@ -150,7 +215,7 @@ def yaz(ad, taraf, adimlar, sabit, dil, baslik, kazanc):
     kapa = f"{A['kapa']}\n" if A["kapa"] else ""
     return ("\n".join(f"# {b}" for b in baslik) + f"\nfrom vex import *\n\n{A['ayar']}\n\n"
             "# ============================ ayarlar =====================================\n"
-            "# Bu sayilari simulasyon hesapladi; gercek robotta once buradan duzeltin.\n" + "\n".join(sat) + "\n\n\ndef autonomous():\n"
+            "# Bu sayilari simulasyon hesapladi; gercek robotta once buradan duzeltin.\n" + "\n".join(sat) + f"\n\n\n{duz + chr(10) if duz else ''}def autonomous():\n"
             f"    brain.timer.clear()\n    {A['surus']}.set_stopping(BRAKE)\n    {A['surus']}.set_turn_velocity(100, PERCENT)\n"
             f"    {A['surus']}.set_turn_constant({kazanc})\n    {A['surus']}.set_turn_threshold({DON_ESIK:g})\n" + "\n".join(govde)
             + "\n    brain.screen.print(\"bitti\", round(brain.timer.time(SECONDS), 1), \"s\")\n\n\ndef driver_control():\n    while True:\n        wait(20, MSEC)\n\n\n"
@@ -168,6 +233,7 @@ class Ogretmen:
         self.yer, self.tut = {}, {}                         # adım bitince (x, y, yön) ve kıskaç noktası
         self.carpma = {}
         self.yaw0 = M.robots[i].pose()[1]
+        self.don_son = 0.0                                  # son istenen toplam dönüş (360'ı geçebilir)
 
     def poz(self):
         q, y = self.M.robots[self.i].pose()
@@ -182,7 +248,7 @@ class Ogretmen:
         xy, yaw = self.poz()
         T = self.M.t
         if tur == "SURE":
-            v = self.duzelt.get((k, "SURE"), 3000.0)
+            v = self.duzelt.get((k, "SURE"), 3000.0) + a.get("ek_ms", 0)
         elif tur == "YON":
             self.basla[k] = T
             if a.get("yon") is not None:
@@ -194,7 +260,8 @@ class Ogretmen:
                 L = float(np.hypot(*f))
                 if a.get("yan"):                             # kıskaç gövde ekseninde değilse
                     hedef += math.asin(max(-1, min(1, a["yan"] / max(L, .05))))
-            v = round(self.pusula(hedef + self.duzelt.get((k, "YON"), 0.0)), 1)
+            v = round(self.don_son + math.remainder(self.pusula(hedef + self.duzelt.get((k, "YON"), 0.0)) - self.don_son, 360.0), 1)
+            self.don_son = v
         else:
             self.basla[k] = T
             u = np.array([math.cos(yaw), math.sin(yaw)]) * (-1 if a["geri"] else 1)
@@ -212,16 +279,17 @@ class Ogretmen:
         """Öğretmen kodu: sabit yerine _s(k, tur), her adımdan sonra _b(k)."""
         A = adlar(self.p.ad, "py")
         ad, sat = self.ad, []
-        g = _govde(ad, A, "py", lambda k, t: f"_s({k}, '{t}')")
+        g = _govde(ad, A, "py", lambda k, t: f"_s({k}, '{t}')", lambda k: "_y()")
+        duz = duz_islevi(A, "py") if A["imu"] and any(a.get("tut") for a in ad) else ""
         # adım sonlarını işaretle: don/sur/carp satırlarının hemen ardına
         sira = iter([k for k, a in enumerate(ad) if a["tur"] in ("don", "sur", "carp")])
         for s in g:
             sat.append(s)
-            if ".turn_to_heading(" in s or ".drive_for(" in s:
+            if ".turn_to_rotation(" in s or ".drive_for(" in s or "duz_git(" in s:
                 sat.append(f"    _b({next(sira)})")
         kal = f"{A['imu']}.calibrate()\nwhile {A['imu']}.is_calibrating():\n    wait(50, MSEC)\n" if A["imu"] else ""
         kapa = f"{A['kapa']}\n" if A["kapa"] else ""
-        return (f"from vex import *\n\n{A['ayar']}\n\ndef autonomous():\n    {A['surus']}.set_stopping(BRAKE)\n    {A['surus']}.set_turn_velocity(100, PERCENT)\n"
+        return (f"from vex import *\n\n{A['ayar']}\n\n{duz}\ndef autonomous():\n    {A['surus']}.set_stopping(BRAKE)\n    {A['surus']}.set_turn_velocity(100, PERCENT)\n"
                 f"    {A['surus']}.set_turn_constant({self.p.kazanc})\n    {A['surus']}.set_turn_threshold({DON_ESIK:g})\n" + "\n".join(sat)
                 + f"\n    _b(-1)\n\n{kal}{kapa}competition = Competition(None, autonomous)\n")
 
@@ -266,19 +334,20 @@ class Ogretmen:
         return en
 
 
-def ogretmen_kos(M, ogretmenler, sure=None, dur=None):
-    """Öğretmenleri aynı maçta sür (M önceden reset edilmiş olmalı)."""
+def ogretmen_kos(M, ogretmenler, sure=None, dur=None, ek=()):
+    """Öğretmenleri aynı maçta sür (M önceden reset edilmiş olmalı). ek: otonomu sabit ortağın programı [(robot, dosya, kaynak)]"""
     from vexsim.vexcode.interp import Runner
-    R = Runner(M, [(o.i, "ogretmen.py", o.kaynak()) for o in ogretmenler])
+    R = Runner(M, [(o.i, "ogretmen.py", o.kaynak()) for o in ogretmenler] + list(ek))
+    B = R.progs[:len(ogretmenler)]
     # sabit işlevlerini programların ad alanına koy
     for o, pr in zip(ogretmenler, R.progs):
-        pr.g["_s"], pr.g["_b"] = o.deger, o.bitti
+        pr.g["_s"], pr.g["_b"], pr.g["_y"] = o.deger, o.bitti, lambda o=o: o.don_son
     n = int(round((sure or M.seconds) * 100))
     for _ in range(n):
         R.tick()
-        if all(p.done for p in R.progs) and dur:
+        if all(p.done for p in B) and dur:
             break
-    hata = [p.error for p in R.progs if p.error]
+    hata = [p.error for p in B if p.error]
     if not R.over:
         for p, c in zip(R.progs, R.ctx):
             p.stop()

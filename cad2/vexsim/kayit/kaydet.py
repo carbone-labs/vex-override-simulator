@@ -28,7 +28,7 @@ def denetle(ad, tekerler, surus, kutle):
     k = kimlik_yap(ad)
     if not k:
         h.append("Robot adı boş")
-    elif k in ("assembly2", "axon"):
+    elif k in ("assembly2", "axon", "ornek_robot"):
         h.append(f"'{ad}' yerleşik bir robotun adı; başka ad verin")
     yan = [t["yan"] for t in tekerler]
     if yan.count("L") < 1 or yan.count("R") < 1 or len(yan) < 3:
@@ -198,6 +198,9 @@ def kaydet(cad, ad, yukari, on, tekerler, cikan, duz, surus, kutle, kaynak, cap=
     os.replace(gec, os.path.join(d, "robot.json"))
     kose = np.concatenate([np.array([[i, j, m] for i in (-1, 1) for j in (-1, 1) for m in (-1, 1)]) * b["half"] @ b["R"].T + b["pos"] for b in TK])
     boy = np.ptp(kose, axis=0) / .0254
+    for n in os.listdir(d):                                  # önceki kayıttan artan parça dosyaları
+        if re.fullmatch(r"(teker|grup)\d+\.stl", n) and int(re.sub(r"\D", "", n)) >= (len(W) if n[0] == "t" else len(G)):
+            os.remove(os.path.join(d, n))
     if (boy > 18.05).any():
         uy.append(f"Robot {boy[0]:.1f} x {boy[1]:.1f} x {boy[2]:.1f} inç; başlangıç sınırı 18 inç")
     if alt:

@@ -10,20 +10,29 @@ import json
 import math
 import os
 
+from ..yer import KOK, VERI
 from .base import DriveParams, Robot
 
-KOK = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROBOT_KLASORU = os.path.join(KOK, "robotlar")
+ROBOT_KLASORU = os.path.join(VERI, "robotlar")
+HAZIR = {"ornek_robot": os.path.join(KOK, "vexsim", "robots", "ornek_robot")}          # programla gelen, aynı biçimdeki robotlar
 KARTUS = {"100": "ratio36_1", "200": "ratio18_1", "600": "ratio6_1"}
 # motor milinde durma momenti (N·m): 11W V5 100/200/600 rpm; 5.5W yalnız 200 rpm
 MOMENT = {("11W", "100"): 2.10, ("11W", "200"): 1.05, ("11W", "600"): 0.35, ("5.5W", "200"): 0.50}
 RENK = [".72 .76 .80 1", ".55 .62 .75 1"]
-GRUP_RENK = dict(kol=".45 .62 .85 1", orta=".60 .66 .74 1", ust=".45 .62 .85 1", tasiyici=".95 .60 .15 1", cene_sag=".95 .78 .2 1", cene_sol=".95 .78 .2 1")
+GRUP_RENK = dict(kol=".45 .62 .85 1", orta=".60 .66 .74 1", ust=".45 .62 .85 1", tasiyici=".20 .42 .85 1", cene_sag=".13 .28 .62 1", cene_sol=".13 .28 .62 1")
 fmt = lambda v: " ".join(f"{float(x):.6g}" for x in v)
 
 
+def yeri(kimlik):
+    return HAZIR.get(kimlik) or os.path.join(ROBOT_KLASORU, kimlik)
+
+
+def var(kimlik):
+    return kimlik in HAZIR or kimlik in liste()
+
+
 def liste():
-    """{kimlik: ad} kayıtlı robotlar."""
+    """{kimlik: ad} kullanıcının kaydettiği robotlar."""
     out = {}
     if os.path.isdir(ROBOT_KLASORU):
         for d in sorted(os.listdir(ROBOT_KLASORU)):
@@ -35,7 +44,7 @@ def liste():
 
 
 def oku(kimlik):
-    with open(os.path.join(ROBOT_KLASORU, kimlik, "robot.json"), encoding="utf8") as f:
+    with open(os.path.join(yeri(kimlik), "robot.json"), encoding="utf8") as f:
         return json.load(f)
 
 
@@ -43,7 +52,7 @@ def surum(kimlik):
     """Robot ya da gerçek ölçümü değişince değişen değer (önbellekler için); ölçümsüz yerleşik robotlarda 0."""
     from ..olcum import damga
     try:
-        t = os.stat(os.path.join(ROBOT_KLASORU, kimlik, "robot.json")).st_mtime_ns
+        t = os.stat(os.path.join(yeri(kimlik), "robot.json")).st_mtime_ns
     except OSError:
         t = 0
     o = damga(kimlik)
@@ -124,7 +133,7 @@ class KayitliRobot(Robot):
 
     def __init__(self, kimlik):
         self.name, self.v = kimlik, oku(kimlik)
-        self.klasor = os.path.join(ROBOT_KLASORU, kimlik)
+        self.klasor = yeri(kimlik)
         s = self.v["surus"]
         k = oran(s)
         self.drive = DriveParams(wheel_r=max(t["cap"] for t in self.v["tekerler"]) / 2, free_rpm=float(s["kartus"]) / k,
@@ -270,7 +279,7 @@ class KayitliRobot(Robot):
             p = [t["pos"][0], t["pos"][1], r]
             geom += (f'<body name="teker{i}" pos="{fmt(p)}"><joint name="teker{i}" type="hinge" axis="-1 0 0" limited="false" damping="0"/>'
                      f'<inertial pos="0 0 0" mass="0.05" diaginertia="3e-5 3e-5 3e-5"/>'
-                     f'<geom type="mesh" mesh="teker{i}" rgba="{".15 .55 .25 1" if t["omni"] else ".45 .45 .48 1"}" contype="0" conaffinity="0" group="1" mass="0"/>'
+                     f'<geom type="mesh" mesh="teker{i}" rgba="{".20 .21 .24 1" if t["omni"] else ".45 .45 .48 1"}" contype="0" conaffinity="0" group="1" mass="0"/>'
                      f'<geom name="foot{i}" type="sphere" size="{r}" friction="0.001" condim="1" contype="1" conaffinity="4" '
                      f'priority="1" mass="0" group="3" rgba="0 0 0 .3"/></body>')
         g = v.get("govde") or dict(kutle=max(.1, v["kutle"] - .05 * len(v["tekerler"])), com=v["com"], atalet=v["atalet"])      # surum 1 dosyaları
