@@ -34,6 +34,14 @@ def veri(klasor, uzantilar):
 
 datas = (veri("otonom", (".cpp", ".py", "proje.json")) + veri("vex3d/assets", (".stl", ".json", ".npz", ".png")) + veri("uygulama/gorsel", (".png", ".jpg", ".svg"))
          + veri("vexsim/robots", (".stl", ".json", ".npz")) + veri("work/lod", (".stl",)) + collect_data_files("imageio_ffmpeg"))
+# Üçüncü taraf lisansları: _internal/lisanslar
+import sys
+from importlib.metadata import distributions
+datas += [(j("kurulum", "lisanslar", a), "lisanslar") for a in os.listdir(j("kurulum", "lisanslar"))] + [(os.path.join(sys.base_prefix, "LICENSE.txt"), "lisanslar/Python")]
+for d_ in distributions():
+    for f_ in d_.files or ():
+        if ".dist-info" in str(f_) and any(k in f_.name.upper() for k in ("LICEN", "COPYING", "NOTICE")) and os.path.isfile(d_.locate_file(f_)) and d_.metadata["Name"] != "pip":
+            datas.append((str(d_.locate_file(f_)), os.path.join("lisanslar", d_.metadata["Name"], *f_.parent.parts[1:])))
 DISLA = ["matplotlib", "OpenGL", "tkinter", "PIL.ImageTk", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtPdf",
          "PySide6.QtMultimedia", "PySide6.Qt3DCore", "PySide6.QtCharts", "IPython", "pytest", "setuptools", "pip"]
 UST = [KOK]

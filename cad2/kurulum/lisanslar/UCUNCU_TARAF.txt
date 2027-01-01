@@ -1,0 +1,18 @@
+Synapse: üçüncü taraf yazılımlar / third-party software
+
+Synapse'in kendi kodunun bütün hakları saklıdır. Aşağıdaki yazılımlar kendi lisanslarıyla dağıtılır ve değiştirilmemiştir.
+All rights to Synapse's own code are reserved. The software below is distributed unmodified under its own licenses.
+
+Qt 6.12.1, PySide6, shiboken6    LGPL-3.0      https://code.qt.io/  (pyside-setup, qt5)
+  Ayrı DLL dosyaları olarak gelir; kendi derlemenizle değiştirebilirsiniz. / Shipped as separate DLL files; you may replace them with your own build.
+FFmpeg 9.0.2 (essentials, gyan.dev)  GPL-3.0   https://ffmpeg.org/download.html  https://www.gyan.dev/ffmpeg/builds/
+  Ayrı bir program olarak çalıştırılır. Kaynak kodu bu adreslerdedir. / Run as a separate program. Source code is at these addresses.
+Open CASCADE Technology           LGPL-2.1 (Open CASCADE exception)   https://github.com/Open-Cascade-SAS/OCCT
+cadquery-ocp 8.0.1.1.0            Apache-2.0    https://github.com/CadQuery/OCP
+VTK 9.6.2                         BSD-3-Clause  https://vtk.org
+MuJoCo 3.17.0                     Apache-2.0    https://github.com/google-deepmind/mujoco
+Python 3.13                       PSF           https://www.python.org
+NumPy, Pillow, GLFW, imageio-ffmpeg, fast-simplification, PyInstaller bootloader ve ötekiler / and others: lisans metinleri bu klasörde / license texts in this folder.
+
+LGPL yazılımlarını değiştirmek ve bu değişiklikleri denemek için tersine mühendislik serbesttir.
+Reverse engineering for debugging modifications to the LGPL components is permitted.

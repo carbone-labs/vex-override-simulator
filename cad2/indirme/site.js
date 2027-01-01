@@ -1,6 +1,10 @@
 "use strict";
 // Yayınlanan sürüm. null iken düğme GitHub sayfasına gider ve hazırlandığı yazılır. ozet: kurulum dosyasının SHA-256 değeri.
-const SURUM = null;   // {no: "1.0.0", mb: 180, adres: "https://github.com/.../Synapse-Kurulum.exe", ozet: "..."}
+const SURUM = {
+  no: "1.0.0", mb: 147,
+  adres: "https://github.com/carbone-labs/vex-override-simulator/releases/download/v1.0.0/Synapse-Kurulum.exe",
+  ozet: "8599ce9783f4c86a88620973bab1aed38d911186f6e5e0639d2d03ce79e5c71b",
+};
 
 const EN = {
   n_neler: "What it does", n_sinir: "Its limits", n_kur: "Install", n_kod: "Source code",

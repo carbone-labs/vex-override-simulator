@@ -54,6 +54,10 @@ VEX V5 **Override** otonomunu bilgisayarda deneyen Windows uygulaması. Bağıms
 
 ## Kurulum
 
+**[Synapse'i indir](https://carbone-labs.github.io/vex-override-simulator/)** (Windows 10 ya da 11, 64 bit). Python gerekmez; kurulum dosyasını çift tıklayın. Bütün sürümler [Releases](https://github.com/carbone-labs/vex-override-simulator/releases) sayfasındadır.
+
+### Kaynak koddan çalıştırma
+
 Gerekenler: Windows ve Python 3.13. Komutları `cad2` klasöründe sırayla çalıştırın.
 
 ```powershell
