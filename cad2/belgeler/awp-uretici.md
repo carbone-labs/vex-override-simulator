@@ -17,6 +17,8 @@ Soldaki menüden **Otonom üretici** (Ctrl+G)
 
 Başlangıç ve şartlar:
 - **Başlangıç:** Robotu duvar boyunca sürükleyin. Mavi bant başlanabilen yerdir. Uygun olmayan yere bırakılan robot en yakın uygun yere geçer ve nedeni yazılır. Üretilen kod sahada görünen yerden başlar.
+- **Başlangıç yönü:** Duvara bakan yüz seçilir: arka, ön, sağ yan, sol yan. Yan duran robotun duvardan dönerek ayrılabildiği simülasyonda ölçülür; ayrılamıyorsa (örneğin AXON) o yön kapalıdır.
+- **Toggle'ın önü:** Robot toggle'a değmeden duvara yaslanamıyorsa içi boş mavi bantta, duvardan boşluklu durur. SG1'e uymaz; uyarı gösterilir, denemelerde ceza sayılmaz. Program bu yeri kendisi seçmez. Projede `"duvarsiz": true` olarak yazılır; robot Kod sayfasında başka yere taşınınca silinir.
 - **Görev şartı:** Goal'e, toggle'a ya da yığına tıklayın: mutlaka yap, dokunma, serbest. Şartlara uyan plan yoksa program bunu söyler.
 - **Sabit ortak:** Bir robota hazır proje kodu seçilirse program o kodu bir kez oynatıp yolunu çıkarır, öbür robotun planını buna göre arar.
 - **Plandan devam et:** Seçili planı çizime çevirir; durakları değiştirip yeniden üretirsiniz (Skills'te yoktur).

@@ -147,3 +147,5 @@ Kod sayfasının üstündeki **AWP eşiği:** 6 yarım / 2 goal (varsayılan) ya
   - 18" kutu, kendi çeyreği, çeyrek başına bir robot.
   - Duvara değme; goal, toggle ve oyun parçasına değmeme.
 - SG1 ihlali sahada uyarı olarak gösterilir; maç sonunda cezadır.
+- Duvara değme payı 15 mm'dir: duvara bu kadar yakın robot değiyor sayılır. Gerçek sahada hakem teması gözle arar.
+- Tek istisna: üreticide toggle'ın önünde bilerek boşluklu seçilen başlangıç yalnız uyarı alır.

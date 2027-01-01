@@ -16,6 +16,7 @@ import numpy as np
 from vex3d.model import ASSETS, GOAL_NAMES
 from vexsim.game import TG_LEN, WALL_FACE, _stacks
 
+DEGME = .015                    # oyunun duvara değme payı (game.start_rules)
 PAY = .018                      # engellere bırakılan boşluk (m)
 KENDI = ("neu_left", "neu_bottom", "red_left", "red_bottom")
 TARAF = {"neu_left": "left", "red_left": "left", "neu_bottom": "bottom", "red_bottom": "bottom"}
@@ -57,9 +58,15 @@ def _parca_uzaklik(A, B, P):
     return np.linalg.norm(A[:, None] + t[..., None] * d[:, None] - P[None], axis=-1)
 
 
+def durus_bul(yon, i):
+    """Başlangıç yönünden duruş (duvara bakan yüz). i: 0 sağ robot (alt duvar), 1 sol robot (sol duvar)"""
+    return ("arka", "sol", "on", "sag")[round(math.degrees(yon - (math.pi / 2 if i == 0 else 0.0)) / 90) % 4]
+
+
 class Harita:
     """Bir robot için gidilebilir yerler, iş yanaşmaları ve yollar. Skills üreticisi (skills.py) bütün saha için genişletir."""
     PAY = PAY
+    durus = None                                           # kullanıcının seçtiği duruş: duvara bakan yüz ("arka", "on", "sag", "sol"); None: arka, yalnız kurala uyan yerler
     istenen = None                                         # kullanıcının seçtiği başlangıç (duvar boyunca, m); None: program seçer
     YARI, ADIM, TASI, ALCAK = True, .075, False, False     # yalnız kendi yarı saha; ara konum aralığı; hep yığın taşıyarak; yığın alçakta taşınır
 
@@ -107,9 +114,37 @@ class Harita:
 
     # ------------------------------------------------------------ başlangıçlar
     def baslangiclar(self):
-        """Kılavuza uygun başlangıçlar: [(konum, yön, gövde orijini)]. Arka yüz duvarda, ileri yön sahaya."""
+        """Kılavuza uygun başlangıçlar: [(konum, yön, gövde orijini)]. Duruş seçilmediyse arka yüz duvarda, ileri yön sahaya."""
         T = np.arange(-1.15, 1.16, .05) if self.istenen is None else [self.istenen]
-        return [b for b, _ in map(self.bas_dene, T) if b is not None]
+        L = [(t, self.bas_dene(t)[0]) for t in T]
+        return [b for t, b in L if b is not None and (self.istenen is not None or not self.duvarsiz(t))]     # duvara değmeyen yeri program kendisi seçmez
+
+    def _bosluk(self, t, durus):
+        """Seçilen duruşta (duvar boyunca kaplanan aralık, duvarla boşluk, duvara değecek alçak parçanın duvara uzaklığı)"""
+        from .profil import duruslar
+        x0, x1, y0, y1 = self.p.tum
+        o = duruslar(self.p.ad)[durus]
+        a, b = {"arka": (-x1, -x0), "on": (x0, x1), "sag": (y0, y1), "sol": (-y1, -y0)}[durus]           # alt duvarda, +t yönünde
+        if self.taraf == "sol":
+            a, b = -b, -a
+        on = t + a < TG_LEN / 2 + .01 and t + b > -TG_LEN / 2 - .01
+        d = o["tg"] if on else o["dis"]
+        return None if d is None else (d + o["uc"], d, d + o["alcak"], on)
+
+    def duvarsiz(self, t):
+        """Seçilen duruşta robot duvara değmiyor mu (toggle'ın önünde, ona değmeden duruyor)? SG1'e uymaz; kullanıcı bilerek seçer."""
+        if self.durus is None or (self.durus == "arka" and self._eski(t)):
+            return False
+        b = self._bosluk(t, self.durus)
+        return b is not None and b[2] > DEGME
+
+    def duvarsiz_mi(self, bas):
+        """Planın başlangıcı ((gövde orijini), yön) için duvarsiz()"""
+        return bool(self.duvarsiz(float(bas[0][0 if self.taraf == "sağ" else 1])))
+
+    def _eski(self, t):
+        """Arkası duvara dönük duruş burada toggle'a değmeden duvara yaslanabiliyor mu?"""
+        return not (abs(t) < TG_LEN / 2 + self.p.W[.45] + .01 and "arka" in self.p.yuzler)
 
     def yerden(self, b):
         """Aynı harita, yalnız verilen başlangıçtan (yol önbelleği ortak)."""
@@ -122,13 +157,25 @@ class Harita:
         """Duvar boyunca t'de başlanabilir mi? -> ((konum, yön, gövde orijini), None) ya da (None, neden)"""
         p = self.p
         yon = math.pi / 2 if self.taraf == "sağ" else 0.0
+        ozel = self.durus is not None and not (self.durus == "arka" and self._eski(t))
+        if ozel:
+            from .profil import DURUS
+            yon += math.remainder(DURUS[self.durus] - math.pi / 2, 2 * math.pi)
         u = np.array([math.cos(yon), math.sin(yon)])
         tg = abs(t) < TG_LEN / 2 + self.p.W[.45] + .01
-        if tg and "arka" in p.yuzler:
+        if not ozel and tg and "arka" in p.yuzler:
             return None, "robotun arkası toggle'a değiyor"                  # SG1
         uzak = -(WALL_FACE - (.005 if tg else .001) + min(p.kutu[.27][2], p.tum[2]))        # yüksekteki direk de duvarın dışına taşmaz
+        kutu = list(p.tum)
+        if ozel:
+            b = self._bosluk(t, self.durus)
+            if b is None:
+                return None, "toggle'a ya da duvara değmeden durulamıyor"
+            uzak = -(WALL_FACE - b[0])
+            k = {"sol": 0, "sag": 1, "arka": 2, "on": 3}[self.durus]
+            kutu[k] = (b[0] - b[1]) * (1 if k % 2 else -1)             # maç başındaki (kafası kapalı) hali
         org = np.array([t, uzak]) if self.taraf == "sağ" else np.array([uzak, t])
-        x0, x1, y0, y1 = p.tum
+        x0, x1, y0, y1 = kutu
         sag = np.array([u[1], -u[0]])
         K = np.array([org + a * sag + b * u for a in (x0, x1) for b in (y0, y1)])
         if K.sum(1).max() > -.01:
@@ -312,11 +359,11 @@ class Harita:
             out = []
             for y in self.yanasmalar(is_):
                 en = (math.inf, None, None)
-                for si, d, n, yon in self.cikislar():
+                for si, d, n, yon, geri in self.cikislar():
                     t, yo = self.yol(n, yon, y["on"], y["yon"])
-                    t += self.p.sur(d)
+                    t += self.p.sur(d) + (self.p.don(math.pi / 2) if self.durus in ("sag", "sol") else 0)
                     if t < en[0]:
-                        en = (t, si, [(n, False)] + (yo or []))
+                        en = (t, si, [(n, geri)] + (yo or []))
                 out.append(en)
             self._yan[k] = out
         return self._yan[k]
@@ -375,15 +422,40 @@ class Harita:
         return self._yan[isler]
 
     def cikislar(self):
-        """Başlangıçlardan düz çıkış noktaları: [(başlangıç no, mesafe, konum, yön)] (yerinde dönülebilen ilk nokta ve biraz ötesi)"""
+        """Başlangıçlardan düz çıkış noktaları: [(başlangıç no, mesafe, konum, yön, geri mi)] (önü duvara dönük robot geri geri çıkar; yerinde dönülebilen ilk nokta ve biraz ötesi)"""
         if not hasattr(self, "_cik"):
             self._cik = []
             for si, (c, yon, _) in enumerate(self.baslangiclar_oz()):
+                if self.durus in ("sag", "sol"):
+                    self._cik += self._yandan(si, c, yon)
+                    continue
                 D = np.arange(.05, 1.3, .05)
-                X = c + D[:, None] * np.array([math.cos(yon), math.sin(yon)])
+                geri = self.durus == "on"
+                X = c + D[:, None] * np.array([math.cos(yon), math.sin(yon)]) * (-1 if geri else 1)
                 ok = [i for i in np.nonzero(self.bos(X))[0] if self.duz(c, X[i])]
-                self._cik += [(si, float(D[i]), X[i], yon) for i in (ok[:1] + ok[2:3] + ok[5:6] + ok[9:10])]
+                self._cik += [(si, float(D[i]), X[i], yon, geri) for i in (ok[:1] + ok[2:3] + ok[5:6] + ok[9:10])]
         return self._cik
+
+    def _yandan(self, si, c, yon):
+        """Yanı duvara dönük başlangıç: robot olduğu yerde sahaya döner (duvar onu iter), sonra düz çıkar."""
+        from .profil import yan_cikis
+        k = 0 if self.taraf == "sağ" else 1
+        u = np.array([0.0, 1.0]) if k == 0 else np.array([1.0, 0.0])                 # sahaya doğru
+        y = yan_cikis(self.p, self.durus, self._bosluk(float(self._bas_t(c, yon)), self.durus)[3])
+        if y is None:
+            return []
+        son = c + u * y[1]
+        son[k] += y[0] if k == 0 else -y[0]
+        if (_parca_uzaklik(np.array([c]), np.array([son]), self.P)[0] - self.r - self.R < .004).any():        # dönerken çevresindeki parçalar
+            return []
+        D = np.arange(.05, 1.3, .05)
+        X = son + D[:, None] * u
+        ok = [i for i in np.nonzero(self.bos(X))[0] if self.duz(son, X[i])]
+        return [(si, float(D[i]), X[i], math.atan2(*(X[i] - c)[::-1]), False) for i in (ok[:1] + ok[2:3] + ok[5:6] + ok[9:10])]
+
+    def _bas_t(self, c, yon):
+        """Dönme merkezi -> gövde orijininin duvar boyunca yeri"""
+        return (c - self.p.kayma * np.array([math.cos(yon), math.sin(yon)]))[0 if self.taraf == "sağ" else 1]
 
     def baslangiclar_oz(self):
         if not hasattr(self, "_bas"):
@@ -714,4 +786,13 @@ def adimlar(H, d, W, hazir=True):
             A.append(dict(tur="kaldir", derece=kald, bekle=False))
         A.append(dict(tur="sur", hedef=orj(yan["on"], yo), geri=True, hiz=p.yuk_hiz if tur == "al" else hz(), **{"not": "geri cekil"}))
         c, y = np.array(yan["on"]), yo
-    return A
+    return duvardan_once(A) if durus_bul(yon, 0 if H.taraf == "sağ" else 1) == "on" else A
+
+
+def duvardan_once(A):
+    """Önü duvara dönük robot: kafa, kıskaç ve kaldırma ancak robot duvardan ayrılınca çalışır."""
+    k = next((i for i, a in enumerate(A) if a["tur"] == "sur"), None)
+    if k is None:
+        return A
+    sonra = [a for a in A[:k] if a["tur"] in ("hazir", "kiskac", "kaldir", "ham")]
+    return [a for a in A[:k + 1] if not any(a is b for b in sonra)] + sonra + A[k + 1:]

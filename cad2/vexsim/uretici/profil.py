@@ -2,7 +2,9 @@
 
 Hepsi robot çerçevesinde (x sağ, y ileri), sürüş duruşunda (kıskaç açık, kaldırma kavrama yüksekliğinde, AXON'da kafa dik).
 """
+import functools
 import math
+from types import SimpleNamespace
 
 import mujoco
 import numpy as np
@@ -165,6 +167,86 @@ def olc(ad):
     p.W = {h: max(-b[0], b[1]) for h, b in p.kutu.items()}
     p.R_gercek = {h: float(np.hypot(kose[kose[:, :, 2].min(1) < h][..., 0], kose[kose[:, :, 2].min(1) < h][..., 1] - p.kayma).max(initial=0)) or p.R[h] for h in p.R}       # kutu yerine gerçek köşelerden (Skills)
     return p
+
+
+DURUS = dict(arka=math.pi / 2, on=-math.pi / 2, sag=0.0, sol=math.pi)          # başlangıçta duvara bakan yüz -> alt duvardaki yön
+
+
+@functools.lru_cache(maxsize=None)
+def duruslar(ad):
+    """Robot başlangıç duruşunda (ön yükleme pin'iyle) duvara ve toggle'a ne kadar yaklaşabilir? -> {yüz: dict(uc=gövde orijininden o yüzün
+    en dış noktasına, dis=duvarla arada kalan boşluk, tg=toggle'ın önündeyken kalan boşluk, alcak=duvara değecek alçak parçanın uçtan ne kadar
+    geride olduğu)} (m). Toggle duvardan yaklaşık 12 mm içeri çıkar."""
+    M = Match([ad], [(0.0, -1.2, math.pi / 2)], preload=[True], visual=False)
+    m, d, r, out = M.model, M.data, M.robots[0], {}
+    pre = [g for g in range(m.ngeom) if (m.body(m.geom_bodyid[g]).name or "").startswith("pre") and m.geom_contype[g] | m.geom_conaffinity[g]]
+    tg = [int(g) for g in M.tg["bottom"]["geoms"]]
+    ft = np.zeros(6)
+    for durus, yon in DURUS.items():
+        M.reset([(0.0, -1.2, yon)])
+        mujoco.mj_forward(m, d)
+        P = M._corners(0)
+        y = r.pose()[0][1] - P[:, 1]
+        uc, al = float(y.max()), P[:, 2] < .30
+        o = dict(uc=uc, alcak=uc - float(y[al].max()) if al.any() else 9.0, dis=None, tg=None)
+        for mm in range(1, 60):
+            M.reset([(0.0, -(WALL_FACE - uc - mm / 1000), yon)])
+            mujoco.mj_forward(m, d)
+            if any(_pin_ucu(m, d, g) < -WALL_FACE + .001 for g in pre):
+                continue                                      # eldeki pin duvara giriyor
+            if o["dis"] is None:
+                o["dis"] = mm / 1000
+            if M._toggle_touch("bottom", .002) is None and not any(mujoco.mj_geomDistance(m, d, t, g, .002, ft) < .002 for t in tg for g in pre):
+                o["tg"] = mm / 1000 + (.003 if mm > 1 else 0)
+                break
+        out[durus] = o
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _yan_cikis(ad, yuz, onunde, kazanc, kayma):
+    from vexsim.uretici.kod import Ogretmen, ogretmen_kos
+    o = duruslar(ad)[yuz]
+    bosluk = o["tg"] if onunde else o["dis"]
+    if bosluk is None:
+        return None
+    p = SimpleNamespace(ad=ad, kazanc=kazanc, kayma=kayma)
+    M = Match([ad], [(0.0, -1.2, 0.0)], preload=[True], visual=False)
+    yon, don = DURUS[yuz], math.pi / 2 if yuz == "sag" else -math.pi / 2
+    u = lambda a: np.array([math.cos(a), math.sin(a)])
+    M.seconds = 6.0
+    for t in ((0.0,) if onunde else (-.75, -.6, -.9, -1.05, .75, .6, -.45, .9)):
+        org = np.array([t, -(WALL_FACE - o["uc"] - bosluk)])
+        M.reset([(*org, yon)])
+        if any("parça" in x or "goal" in x or "toggle" in x for _, x in M.start_rules()):
+            continue
+        O = Ogretmen(M, 0, p, [dict(tur="don", yon=yon + don, hedef=None, geri=False), dict(tur="bekle", ms=200)])
+        ogretmen_kos(M, [O], sure=3.0, dur=True)
+        if 0 not in O.yer or any("toggle'a çarptı" in e[1] or "temas" in e[1] and "duvar" not in e[1] for e in M.events):
+            continue
+        x, y, a = O.yer[0]
+        k = np.array([x, y]) + kayma * u(a) - org - kayma * u(yon)
+        if abs(math.remainder(a - yon - don, 2 * math.pi)) < math.radians(4) and O.bitis[0] < 1.3 and np.hypot(*k) < .12:
+            return float(k[0]), float(k[1]), float(O.bitis[0])
+    return None
+
+
+def yan_cikis(p, yuz, onunde):
+    """Yanı duvara yaslı robot sahaya doğru 90° dönünce dönme merkezi ne kadar kayar (duvar onu iter)?
+    -> alt duvarda (x kayması, duvardan uzaklaşma, süre) ya da None: dönemiyor, toggle'a çarpıyor ya da duvarda sıkışıyor."""
+    return _yan_cikis(p.ad, yuz, bool(onunde), p.kazanc, p.kayma)
+
+
+def _pin_ucu(m, d, g):
+    """Geom'un y'deki en uç (en küçük) noktası."""
+    R, h = d.geom_xmat[g].reshape(3, 3)[1], m.geom_size[g]
+    if m.geom_type[g] in (mujoco.mjtGeom.mjGEOM_CYLINDER, mujoco.mjtGeom.mjGEOM_CAPSULE):
+        u = h[1] * abs(R[2]) + h[0] * (1 if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_CAPSULE else math.hypot(R[0], R[1]))
+    elif m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
+        u = float(np.abs(R) @ h)
+    else:
+        u = m.geom_rbound[g]
+    return float(d.geom_xpos[g][1] - u)
 
 
 assert HOLDERS and WALL_FACE

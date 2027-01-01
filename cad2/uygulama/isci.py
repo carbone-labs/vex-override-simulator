@@ -60,6 +60,7 @@ def deneme(klasor, veri, kaynaklar, tohumlar):
     if mac is None:
         _cache.clear()
         mac = _cache[anahtar] = pr.mac(visual=False)
+    mac.duvar_serbest = pr.duvarsizlar()
     out = []
     mac.reset(pr.baslangiclar())
     duvar = [mac.duvar_ekseni(i) for i in range(len(pr.robotlar))]      # duvara yaslı robot: hata yalnız duvar boyunca
@@ -91,6 +92,7 @@ def mac_deneme(kadro, sure, awp, tohumlar):
     if mac is None:
         _cache.clear()
         mac = _cache[anahtar] = K.mac(visual=False)
+    mac.duvar_serbest = K.duvarsizlar()
     mac.reset(K.baslangiclar())
     duvar = [mac.duvar_ekseni(i) for i in range(len(kadro))]
     out = []

@@ -996,6 +996,7 @@ class Ana(Oynatici, QMainWindow):
         if mac is not None:
             self.mac = mac
             self.saha.mac_ayarla(self.mac)
+        self.mac.duvar_serbest = pr.duvarsizlar()
         for p in self.paneller:
             p.setParent(None)
             p.deleteLater()
@@ -1559,6 +1560,7 @@ class Ana(Oynatici, QMainWindow):
         if self.calisiyor:
             self.duraklat_devam()
         self.pr.baslangic_ayarla(i, x, y, yaw)
+        self.mac.duvar_serbest = self.pr.duvarsizlar()
         self._json_degisti = True
         self.gecici_baslangic = self.izlenen = None
         self.mac.reset(self.pr.baslangiclar())
@@ -1581,6 +1583,7 @@ class Ana(Oynatici, QMainWindow):
     def _hazirla(self):
         """Maçı t=0'a al, programları editördeki metinden kur. Hata varsa satırı işaretle."""
         self.calisiyor = False
+        self.mac.duvar_serbest = self.pr.duvarsizlar()
         self.mac.reset(self.gecici_baslangic or self.pr.baslangiclar(), isci.cek(self.izlenen, len(self.pr.robotlar)))
         self.olaylar.clear()
         for p in self.paneller:

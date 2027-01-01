@@ -1,18 +1,19 @@
 """Kullanıcının çizdiği yol -> üreticinin plan biçimi (plan.py "dizi"si).
 
-cizim: [sağ, sol]; her biri dict(bas=(x, y) ya da None, durak=[durak]):
+cizim: [sağ, sol]; her biri dict(bas=(x, y) ya da None, durus=duvara bakan yüz (plan.Harita.durus; yoksa "arka"), durak=[durak]):
   dict(tur="gec", x, y, geri)        ara nokta: robot düz gider (geri=True: geri geri)
   dict(tur="al", ad=yığın)           yığını kıskaçla al
   dict(tur="koy", ad=goal)           eldeki parçayı (ön yükleme pin'i ya da yığın) goal'e koy
   dict(tur="tg", ad=toggle)          toggle'ı çevir
   her durakta bekle=ms: durağa gitmeden önce bekle
 Yanaşma, kullanıcının geldiği yönden düzdür; yönü değiştirmek için araya nokta konur.
+Önü ya da yanı duvara dönük robot önce duvardan çıkar: çizimde bu çıkış yoksa ilk durağın başına eklenir.
 """
 import math
 
 import numpy as np
 
-from .plan import AD_TR, KENDI, ortak_dizi
+from .plan import AD_TR, KENDI, durus_bul, ortak_dizi
 
 
 def bas_sec(H, xy):
@@ -31,6 +32,14 @@ def ad(n):
     return f"yığın {n[5:]}" if str(n).startswith("stack") else AD_TR.get(n, str(n)).replace("kirmizi", "kırmızı").replace("notr", "nötr")
 
 
+def _cikiyor(s, m, yon):
+    """İlk durak robotu duvardan kendiliğinden ayırıyor mu: düz ileri, düz geri ya da (yandaysa) sahaya doğru yaklaşık dik"""
+    if s["tur"] != "gec":
+        return False
+    a = math.degrees(math.remainder(math.atan2(s["y"] - m[1], s["x"] - m[0]) - yon, 2 * math.pi))
+    return abs(a) > 177 if s.get("geri") else abs(a) < 3 or 75 < abs(a) < 105
+
+
 def planla(H, yuk, cizim, ortak=None):
     """-> (plan ya da None, [uyarı]). Uyarılar engel değildir; plan None ise ilk uyarı nedeni söyler."""
     D, W, uyari = [], [], []
@@ -41,6 +50,7 @@ def planla(H, yuk, cizim, ortak=None):
             D.append(ortak_dizi(ortak))
             W.append({})
             continue
+        h.durus = c.get("durus")
         b = bas_sec(h, c.get("bas"))
         if b is None:
             return None, [f"{yan_} robot için kurala uygun başlangıç yeri bulunamadı"]
@@ -49,6 +59,16 @@ def planla(H, yuk, cizim, ortak=None):
             k = 0 if h.taraf == "sağ" else 1
             if abs(org[k] - c["bas"][k]) > .03:
                 uyari.append(f"{yan_} robot çizilen yerde başlayamaz ({h.bas_dene(c['bas'][k])[1]}); {abs(org[k] - c['bas'][k]) * 100:.0f} cm öteden başlatıldı")
+        cik = None
+        if h.durus in ("on", "sag", "sol") and c["durak"] and not _cikiyor(c["durak"][0], m, yon):
+            C_ = h.yerden(b).cikislar()
+            if not C_:
+                return None, [f"{yan_} robot bu duruştan duvardan ayrılıp dönemiyor; başka bir yer ya da yön seçin"]
+            s = c["durak"][0]
+            hdf = np.array([s["x"], s["y"]] if s["tur"] == "gec" else h.Y[s["ad"]] if s["tur"] == "al" else h.G[s["ad"]] if s["tur"] == "koy" else m, float)
+            x = min(C_, key=lambda x: x[1] + float(np.hypot(*(hdf - x[2]))) + (0 if h.duz(x[2], hdf, (s.get("ad"),)) else 1.0))
+            cik = (x[2], x[4])
+            m = np.array(x[2], float)
         el, adim, w, bitis, t, alinan = "pin" if yuk[i] and p.kiskac else None, [], {}, {}, 0.0, set()
         for j, s in enumerate(c["durak"]):
             no = f"{yan_} robot, {j + 1}. durak"
@@ -113,6 +133,8 @@ def planla(H, yuk, cizim, ortak=None):
                 m = np.array(yan["on"])
                 if tur == "al":
                     alinan.add(s["ad"])
+            if cik:
+                yol, cik = [cik] + yol, None
             bitis[is_] = t
             adim.append((is_, yan, yol, None))
         D.append(dict(bas=(org, yon), adim=adim, bitis=bitis, sure=t))
@@ -123,13 +145,14 @@ def planla(H, yuk, cizim, ortak=None):
         for j, a in enumerate(D[i]["adim"]):
             if a[0][0] == "koy" and a[0][1] not in pinli:
                 uyari.append(f"{('Sağ', 'Sol')[i]} robot, {j + 1}. durak: bu goal'de pin yok, yığın oturmaz; önce oraya bir pin koyun")
-    return dict(D=D, W=W, sure=max(d["sure"] for d in D), tahmin=(0, 0, 0), awp=False, cizim=True), uyari
+    return dict(D=D, W=W, sure=max(d["sure"] for d in D), tahmin=(0, 0, 0), awp=False, cizim=True,
+                duvarsiz=[not (ortak and i == ortak["i"]) and h.duvarsiz_mi(d["bas"]) for i, (h, d) in enumerate(zip(H, D))]), uyari
 
 
 def cizimden(D, W):
     """Bulunan planı düzenlenebilir çizime çevirir: [dict(bas, durak)]. Ara noktalar planın dönüş yerleridir."""
     out = []
-    for d, w in zip(D, W):
+    for i, (d, w) in enumerate(zip(D, W)):
         L, m = [], None
         for j, (is_, yan, yol, _) in enumerate(d["adim"]):
             k = len(L)
@@ -144,5 +167,5 @@ def cizimden(D, W):
                 m = (float(yan["on"][0]), float(yan["on"][1]))
             if w.get(j) and k < len(L):
                 L[k]["bekle"] = int(round(w[j] * 1000, -1))
-        out.append(dict(bas=(round(float(d["bas"][0][0]), 3), round(float(d["bas"][0][1]), 3)), durak=L))
+        out.append(dict(bas=(round(float(d["bas"][0][0]), 3), round(float(d["bas"][0][1]), 3)), durus=durus_bul(d["bas"][1], i), durak=L))
     return out

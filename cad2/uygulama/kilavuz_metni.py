@@ -305,7 +305,11 @@ Otonom planı arar, simülasyonda ayarlar ve kodunu yazar. **Otonom türü** iki
 4. Bir plan seç. Ortada plan 2B oynatılır, altta zaman akışı, sağda özeti, kodu ve denemeleri görünür. Göreve tıklayınca kodu işaretlenir, akışa tıklayınca o ana gidilir.
 5. **Projeye aç** planı normal bir proje olarak yazar.
 
-**Başlangıç yeri:** robotu sahada duvar boyunca sürükle. Mavi bant robotun başlayabileceği, kırmızı kesik çizgi başlayamayacağı yerdir. Uygun olmayan yere bırakırsan robot en yakın uygun yere geçer ve nedeni yazar (örneğin arkası toggle'a değiyor). Kod tam gördüğün yerden başlar.
+**Başlangıç yeri:** robotu sahada duvar boyunca sürükle. Mavi bant robotun başlayabileceği, kırmızı kesik çizgi başlayamayacağı yerdir. Uygun olmayan yere bırakırsan robot en yakın uygun yere geçer ve nedeni yazar (örneğin bir oyun parçasına değiyor). Kod tam gördüğün yerden başlar.
+
+**Başlangıç yönü:** robotun adının altındaki kutudan duvara hangi yüzünün bakacağını seç: arkası, önü, sağ ya da sol yanı. Önü duvara dönük robot geri geri çıkar; yanı dönük robot duvara sürtünerek sahaya döner, sonra çıkar. Robot o yönden çıkamıyorsa yer kırmızı görünür.
+
+**Toggle'ın tam önü:** kurala göre robot maç başında saha duvarına değmek, toggle'a değmemek zorundadır (SG1). Toggle duvardan yaklaşık 12 mm içeri çıkar; robotun o yükseklikte parçası varsa ikisi birden olmaz. Böyle yerler **içi boş mavi** görünür: robot toggle'a değmeden, duvardan birkaç milimetre ileride durur ve sayfa bunun kurala uymadığını yazar. Denemelerde ceza sayılmaz ama gerçek maç böyle başlamaz. Aynı yerde kurala uyan bir yön olabilir, kutudan dene. Program, sen seçmedikçe boşluklu yer kullanmaz.
 
 **Görev şartları:** goal'e, toggle'a ya da yığına tıkla. İlk tıklama "mutlaka yap", ikincisi "dokunma", üçüncüsü serbest demektir.
 
@@ -334,7 +338,11 @@ It searches for an autonomous plan, tunes it in simulation and writes the code. 
 4. Select a plan. It plays in 2D in the middle, with the timeline below and its summary, code and trials on the right. Click a task to mark its code, or click the timeline to jump to that moment.
 5. **Open as project** writes the plan as a normal project.
 
-**Start:** drag the robot along the wall. The blue band shows where it can start, the red dashed line where it cannot. If you drop it in a spot that is not allowed, it moves to the nearest allowed spot and tells you why (for example, its back touches the toggle). The code starts exactly where you see the robot.
+**Start:** drag the robot along the wall. The blue band shows where it can start, the red dashed line where it cannot. If you drop it in a spot that is not allowed, it moves to the nearest allowed spot and tells you why (for example, it touches a game piece). The code starts exactly where you see the robot.
+
+**Start direction:** in the box under the robot's name, choose which side faces the wall: back, front, right or left. A robot facing the wall backs out; a robot with its side to the wall turns into the field while rubbing along the wall, then drives out. If the robot cannot leave from that direction, the spot is shown in red.
+
+**Right in front of the toggle:** under the rules the robot must touch the field wall and must not touch the toggle when the match starts (SG1). The toggle sticks out about 12 mm from the wall, so a robot with a part at that height cannot do both. Such spots are shown as a **hollow blue** band: the robot stands a few millimetres off the wall without touching the toggle, and the page says that this breaks the rule. It is not counted as a penalty in trials, but a real match will not start like this. Another direction may be legal in the same spot; try the box. The program never uses a gapped spot unless you choose it.
 
 **Task conditions:** click a goal, toggle or stack. The first click means "required", the second "avoid", the third makes it free again.
 

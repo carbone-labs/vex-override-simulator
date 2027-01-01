@@ -13,6 +13,7 @@ from uygulama.dil import C
 GOAL = ("neu_left", "neu_bottom", "red_left", "red_bottom")
 TOGGLE = {"left": (-plan.IC, 0.0), "bottom": (0.0, -plan.IC)}
 YAKIN = .10                     # tıklanan yere bu kadar yakın parça, goal ya da toggle seçilir (m)
+DURUS = dict(arka=(0.0, 0), on=(math.pi, 1), sag=(-math.pi / 2, 2), sol=(math.pi / 2, 3))          # duvara bakan yüz: (arkası duvardakine göre dönüş, plan.AYAK sırası)
 GERI = .38                      # işten sonra robotun çekildiği yaklaşık uzaklık; yalnız çizim için
 
 
@@ -46,7 +47,7 @@ class YolSaha(QWidget):
         self.setMinimumSize(300, 300)
         self.setMouseTracking(True)
         self.H, self.i, self.robot, self.adlar = hedefler(), 0, ["assembly2", "assembly2"], {}
-        self.yol = [dict(bas=None, durak=[]), dict(bas=None, durak=[])]
+        self.yol = [dict(bas=None, durus="arka", durak=[]), dict(bas=None, durus="arka", durak=[])]
         self.acik, self.tasinan, self.ust = True, None, None
 
     # ------------------------------------------------------------ yer
@@ -64,19 +65,31 @@ class YolSaha(QWidget):
         return (q.x() - mx) / o, (my - q.y()) / o
 
     def bas(self, i):
-        """(x, y, yön): arka yüz duvarda, kurala uyan en yakın yerde; seçilmediyse orta bir yer. Üretilen kod da tam buradan başlar."""
+        """(x, y, yön): seçilen yüz duvarda, robotun durabildiği en yakın yerde; seçilmediyse orta bir yer. Üretilen kod da tam buradan başlar."""
         if i == self.sabit_i():
             return tuple(self.sabit[1])
-        b = self.yol[i]["bas"]
+        b, (don, k) = self.yol[i]["bas"], DURUS[self.yol[i]["durus"]]
+        yon = math.remainder((math.pi / 2 if i == 0 else 0.0) + don, 2 * math.pi)
         t = -.9 if b is None else b[i]
         L = [q for q in self._yer(i) if q[3] is None]
         if L:
             _, x, y, _ = min(L, key=lambda q: abs(q[0] - t))
-            return x, y, math.pi / 2 if i == 0 else 0.0
-        ar = plan.AYAK.get(self.robot[i], (-.2, .2, -.2, .2))[0]                     # robot ölçülene kadar
-        d = -(plan.IC + ar)
+            return x, y, yon
+        d = -(plan.IC - abs(plan.AYAK.get(self.robot[i], (-.2, .2, -.2, .2))[k]))     # robot ölçülene kadar
         t = max(-1.45, min(1.0, t))
-        return (t, d, math.pi / 2) if i == 0 else (d, t, 0.0)
+        return (t, d, yon) if i == 0 else (d, t, yon)
+
+    def bosluk(self, i):
+        """Robot duvara değmeden (toggle'ın önünde) duruyorsa duvarla arası (mm), değilse None. SG1'e uymaz."""
+        T = self.tablo.get(i)
+        if not T or i == self.sabit_i():
+            return None
+        t = round(self.bas(i)[i], 2)
+        return round(T["bosluk"][t] * 1000) if t in T["bosluk"] else None
+
+    def bosluk_yazisi(self, i):
+        mm = self.bosluk(i)
+        return "" if mm is None else C("Duvara değmiyor, arası {mm} mm. SG1'e uymaz; maçta böyle başlatılmaz. Denemelerde ceza sayılmaz.", mm=mm)
 
     def sabit_i(self):
         return self.sabit[0] if self.sabit else None
@@ -89,7 +102,16 @@ class YolSaha(QWidget):
         if not self.CIKIS:
             return T["yer"]
         k = set(T["kapali"])
-        return [(t, x, y, n or ("önünde çıkıp dönebileceği boşluk yok" if t in k else None)) for t, x, y, n in T["yer"]]
+        kapali = {"arka": "önünde çıkıp dönebileceği boşluk yok", "on": "arkasında çıkıp dönebileceği boşluk yok"}.get(self.yol[i]["durus"], "duvardan dönerek ayrılamıyor")
+        return [(t, x, y, n or (kapali if t in k else None)) for t, x, y, n in T["yer"]]
+
+    def hic_yok(self, i):
+        """Bu duruşla hiçbir yerde başlayamıyorsa nedeni (önce çıkış engeli), yoksa None."""
+        N = [q[3] for q in self._yer(i)]
+        if not N or None in N:
+            return None
+        k = set(self.tablo[i]["kapali"]) if self.CIKIS else ()
+        return next((n for (t, *_), n in zip(self.tablo[i]["yer"], N) if t in k), N[len(N) // 2])
 
     def neden(self, i, t):
         """Robot duvar boyunca t'de duramıyorsa nedeni, durabiliyorsa None."""
@@ -109,7 +131,7 @@ class YolSaha(QWidget):
         """İstenen yer uygun değilse en yakın uygun yere geç ve nedenini bildir."""
         b = self.yol[i]["bas"]
         n = self.neden(i, b[i]) if b is not None else None
-        if n:
+        if n and not self.hic_yok(i):
             x, y, _ = self.bas(i)
             self.uyari.emit(C("{r} orada başlayamaz: {n}. En yakın uygun yere kondu.", r=self.adlar.get(self.robot[i], self.robot[i]), n=C(n)))
             self.yol[i]["bas"] = (round(x, 3), round(y, 3))
@@ -117,18 +139,26 @@ class YolSaha(QWidget):
             self.uyari.emit("")
 
     def _bantlar(self, p, i):
-        """Duvar boyunca robotun merkezinin durabileceği (mavi) ve duramayacağı (kırmızı kesik) yerler."""
+        """Duvar boyunca robotun merkezinin durabileceği (mavi), duvara değmeden durabileceği (içi boş mavi) ve duramayacağı (ince kırmızı kesik) yerler."""
         d, B = -(plan.IC - .035), []
+        bosluk = (self.tablo.get(i) or {}).get("bosluk") or {}
         for t, _, _, n in self._yer(i):
-            if B and B[-1][2] == (n is None):
+            s = 0 if n else 2 if t in bosluk else 1
+            if B and B[-1][2] == s:
                 B[-1][1] = t
             else:
-                B.append([B[-1][1] if B else t, t, n is None])
+                B.append([B[-1][1] if B else t, t, s])
         for a, b, iyi in B:
             q = QPen(QColor(tema.VURGU if iyi else tema.OLCU), 6 if iyi else 2, Qt.SolidLine if iyi else Qt.DashLine)
             q.setCapStyle(Qt.FlatCap)
+            u, v = (self._ekran(a, d), self._ekran(b, d)) if i == 0 else (self._ekran(d, a), self._ekran(d, b))
+            if iyi == 2:
+                p.setPen(QPen(QColor(tema.VURGU), 1.6))
+                p.setBrush(Qt.NoBrush)
+                p.drawRect(QRectF(u, v).normalized().adjusted(*((0, -4, 0, 4) if i == 0 else (-4, 0, 4, 0))))
+                continue
             p.setPen(q)
-            p.drawLine(*((self._ekran(a, d), self._ekran(b, d)) if i == 0 else (self._ekran(d, a), self._ekran(d, b))))
+            p.drawLine(u, v)
 
     def noktalar(self, i):
         """[(durağın yeri, işten sonra robotun yeri)]"""
@@ -367,7 +397,7 @@ class YolCizici(QWidget):
                         self.saha.H[(s["tur"], s["ad"])]
                 b = v[i].get("bas")
                 v[i]["bas"] = (float(b[0]), float(b[1])) if b else None
-            self.saha.yol = [dict(bas=v[i]["bas"], durak=list(v[i]["durak"])) for i in (0, 1)]
+            self.saha.yol = [dict(bas=v[i]["bas"], durus=v[i].get("durus") if v[i].get("durus") in DURUS else "arka", durak=list(v[i]["durak"])) for i in (0, 1)]
         except (KeyError, TypeError, ValueError, IndexError):
             return
         self._liste()

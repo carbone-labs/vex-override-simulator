@@ -4,7 +4,8 @@ proje.json:
   ad, surum, oyun, sure_s, awp ("6/2" ya da "7/3"),
   mod ("skills": 60 saniyelik Skills otonomu, tek robot; yoksa normal otonom),
   yukleyiciler (yalnız Skills): {alt: [parça], ust: [parça], bekleme_s}; vexsim/yukleyici.py,
-  robotlar: [ {robot, taraf, baslangic: {x, y, yon_derece}, on_yukleme, kod, dil, gorev, gps (isteğe bağlı; vexsim/vexcode/gps.py)} ]
+  robotlar: [ {robot, taraf, baslangic: {x, y, yon_derece}, on_yukleme, kod, dil, gorev, gps (isteğe bağlı; vexsim/vexcode/gps.py),
+             duvarsiz (isteğe bağlı: toggle önünde bilerek duvardan boşluklu; SG1'e uymaz, denemelerde ceza sayılmaz)} ]
 Koordinatlar metre; +x sahaya doğru (kırmızı sürücü kutusundan bakış), sağ = y < 0, yön 0° = +x, saat yönünün tersi +.
 """
 import json
@@ -18,7 +19,8 @@ from .yer import ROBOTLAR          # noqa: E402
 
 
 def sapma(s, jitter, rng, eksen=None):
-    """Başlangıç pozuna yerleştirme hatası; eksen = 0/1: robot duvara yaslı, hata yalnız duvar boyunca."""
+    """Başlangıç pozuna yerleştirme hatası; eksen = 0/1: robot duvara yaslı, hata yalnız duvar boyunca.
+    2/3: toggle'ın hemen önünde duvardan boşluklu; duvara dik hata yalnız sahaya doğru (hakem toggle'a değen robotu düzelttirir)."""
     x, y, a = s
     ex = rng.uniform(-1, 1) * jitter[0]
     ey = rng.uniform(-1, 1) * jitter[0]
@@ -27,6 +29,10 @@ def sapma(s, jitter, rng, eksen=None):
         ey = ea = 0.0
     elif eksen == 1:
         ex = ea = 0.0
+    elif eksen == 2:
+        ey = -math.copysign(.001 + abs(ey), y)
+    elif eksen == 3:
+        ex = -math.copysign(.001 + abs(ex), x)
     return x + ex, y + ey, a + ea
 
 
@@ -106,8 +112,13 @@ class Proje:
         return (float(b["x"]), float(b["y"]), math.radians(float(b["yon_derece"])))
 
     def baslangic_ayarla(self, i, x, y, yaw):
+        if math.dist(self.baslangic(i)[:2], (x, y)) > .002 or abs(math.remainder(self.baslangic(i)[2] - yaw, 2 * math.pi)) > .01:
+            self.robotlar[i].pop("duvarsiz", None)              # izin yalnız üreticide seçilen yer içindir
         self.robotlar[i]["baslangic"] = dict(x=round(float(x), 4), y=round(float(y), 4),
                                             yon_derece=round(math.degrees(yaw), 2))
+
+    def duvarsizlar(self):
+        return {i for i, r in enumerate(self.robotlar) if r.get("duvarsiz")}
 
     def baslangiclar(self, jitter=None, rng=None, duvar=None):
         """Başlangıç pozları; jitter=(xy m, yön rad) verilirse yerleştirme hatası eklenir.
@@ -128,6 +139,7 @@ class Proje:
                   preload=[bool(r.get("on_yukleme")) for r in self.robotlar], visual=visual, seconds=self.sure, awp=self.awp, skills=self.skills,
                   yukleyici=self.veri.get("yukleyiciler") if self.skills else None,
                   gps=[r.get("gps") for r in self.robotlar], sensor=[r.get("sensorler") for r in self.robotlar])
+        m.duvar_serbest = self.duvarsizlar()
         if jitter:
             m.reset(self.baslangiclar(jitter, rng, [m.duvar_ekseni(i) for i in range(len(self.robotlar))]))
         return m
@@ -161,7 +173,7 @@ class Karsilasma:
         if pr.onaysiz:
             raise OnayYok()
         return dict(ittifak=ittifak, takim=takim, robot=r["robot"], taraf=r["taraf"], baslangic=pr.baslangic(i),
-                    on_yukleme=bool(r.get("on_yukleme")), gps=r.get("gps"), sensorler=r.get("sensorler"), yol=pr.yol(i), kaynak=pr.kaynak(i))
+                    on_yukleme=bool(r.get("on_yukleme")), gps=r.get("gps"), sensorler=r.get("sensorler"), duvarsiz=bool(r.get("duvarsiz")), yol=pr.yol(i), kaynak=pr.kaynak(i))
 
     @classmethod
     def projelerden(cls, kirmizi, mavi):
@@ -186,9 +198,14 @@ class Karsilasma:
 
     def mac(self, visual=True):
         from .game import Match
-        return Match([u["robot"] for u in self.kadro], self.baslangiclar(), preload=[u["on_yukleme"] for u in self.kadro],
-                     visual=visual, seconds=self.sure, awp=self.awp, ittifak=self.ittifaklar, gps=[u.get("gps") for u in self.kadro],
-                     sensor=[u.get("sensorler") for u in self.kadro])
+        m = Match([u["robot"] for u in self.kadro], self.baslangiclar(), preload=[u["on_yukleme"] for u in self.kadro],
+                  visual=visual, seconds=self.sure, awp=self.awp, ittifak=self.ittifaklar, gps=[u.get("gps") for u in self.kadro],
+                  sensor=[u.get("sensorler") for u in self.kadro])
+        m.duvar_serbest = self.duvarsizlar()
+        return m
+
+    def duvarsizlar(self):
+        return {i for i, u in enumerate(self.kadro) if u.get("duvarsiz")}
 
     def kosucu(self, mac):
         from .vexcode import Runner

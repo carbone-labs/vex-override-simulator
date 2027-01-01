@@ -471,6 +471,7 @@ class MacPenceresi(Oynatici, QWidget):
                 self.mac = K.mac(visual=True)
                 self.saha.mac_ayarla(self.mac)
                 self.imza = imza
+            self.mac.duvar_serbest = getattr(K, "duvarsizlar", set)()
             self.mac.reset(starts or K.baslangiclar())
             uyari = yerlesim_kontrol(self.mac)
             self.mac.reset(starts or K.baslangiclar(), isci.cek(deneme_no, len(K.kadro)))

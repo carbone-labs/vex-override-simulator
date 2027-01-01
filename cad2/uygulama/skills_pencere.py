@@ -34,6 +34,9 @@ class Kosu:
     def baslangiclar(self, *a):
         return self.pr.baslangiclar(*a)
 
+    def duvarsizlar(self):
+        return self.pr.duvarsizlar()
+
     def kosucu(self, mac):
         return self.pr.kosucu(mac, {0: self.kadro[0]["kaynak"]})
 

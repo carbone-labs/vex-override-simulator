@@ -46,6 +46,7 @@ BONUS = 12
 ORTA_IC = .584                 # Skills'te "orta alanda bitirmek" bantların iç kenarından ölçülür (Midfield tanımı): |x|+|y| <= 584 mm
 ORTA_PUAN = 8                  # RSC3: maçı orta alanda bitiren robot
 SKILLS_S = 60.0
+DUVARSIZ = "saha duvarına değmiyor"
 TG_AXLE = (1.806, .336)        # toggle ekseni: duvar merkezinden uzaklık ve yükseklik (m), pkg çubuğuyla aynı yer
 TG_FACE = .0596                # üçgen kenarı (Ek A: kesit yüksekliği 51,6 mm -> eşkenar kenar 59,6 mm), uzunluk 660,2 mm
 TG_LEN = .6602
@@ -95,6 +96,7 @@ class Match:
         self.alliance = list(ittifak or [RED] * len(robots))
         self.ikili = BLUE in self.alliance              # karşılaşma: iki ittifak da sahada
         self.skills = skills
+        self.duvar_serbest = set()     # kullanıcının bilerek duvardan boşluklu başlattığı robotlar: SG1'in duvar şartı uyarı olur, ceza sayılmaz
         from .vexcode.gps import oku as gps_oku
         self.gps = [gps_oku(g) for g in (gps or [None] * len(robots))]        # robot başına GPS ayarı (vexsim/vexcode/gps.py) ya da None
         from .vexcode.sensorler import oku as sensor_oku
@@ -635,8 +637,11 @@ class Match:
         return "right" if x > abs(y) else "top"
 
     def duvar_ekseni(self, i):
-        """Robot (şu anki pozda) bir duvara yaslıysa o duvarın boyunca uzandığı eksen (0: x, 1: y), değilse None."""
+        """Robot (şu anki pozda) bir duvara yaslıysa o duvarın boyunca uzandığı eksen (0: x, 1: y), değilse None.
+        Bilerek boşluklu duran robotta 2 + eksen: yerleştirme hatası duvara doğru değil, sahaya doğru olur (toggle'a değdirilmez)."""
         P = self._corners(i)
+        if i in self.duvar_serbest:
+            return 2 + int(np.abs(P[:, 0]).max() >= np.abs(P[:, 1]).max())
         low = P[P[:, 2] < .30]
         if not len(low):
             return None
@@ -671,7 +676,7 @@ class Match:
                 out.append((i, "otonom çizgisini geçiyor"))
             low = P[P[:, 2] < .30]
             if not len(low) or float(np.abs(low[:, :2]).max()) < WALL_FACE - .015:
-                out.append((i, "saha duvarına değmiyor"))
+                out.append((i, DUVARSIZ))
             for n in self.tg:
                 hit = self._toggle_touch(n, .002)
                 if hit and hit[0] == i:
@@ -910,7 +915,7 @@ class Match:
             t, i, neden = self.ihlal[al]
             ceza.append(f"çizgi ihlali ({self.robots[i].name}, t={t}: {neden})")
         ceza += [f"devrilme ({self.robots[i].name}, t={t})" for i, t in self.devrik.items() if i in ben]
-        sg1 = [f"başlangıç kuralı ({self.robots[i].name}: {t})" for i, t in self.start_issues if i in ben]
+        sg1 = [f"başlangıç kuralı ({self.robots[i].name}: {t})" for i, t in self.start_issues if i in ben and not (t == DUVARSIZ and i in self.duvar_serbest)]
         ceza += sg1
         for c in ceza:
             self.log(("CEZA: " if not self.ikili else f"CEZA ({ITTIFAK[al]}): ") + c)

@@ -31,7 +31,7 @@ class Uretim:
     """robotlar: [sağ, sol] kimlikleri; yuk: [bool, bool] ön yükleme; esik: '6/2' | '7/3'; dil: 'cpp' | 'py'; sure: toplam süre (s)"""
 
     def __init__(self, robotlar, yuk, esik="6/2", dil="cpp", sure=600.0, sart=None):
-        """sart: dict(bas=[duvar boyunca yer ya da None] x2, mutlaka, dokunma=[(tür, ad)], ortak=dict(i, robot, kaynak, dil, bas, yuk, gps, sensorler, gorev))"""
+        """sart: dict(bas=[duvar boyunca yer ya da None] x2, durus=[duvara bakan yüz ya da None] x2, mutlaka, dokunma=[(tür, ad)], ortak=dict(i, robot, kaynak, dil, bas, yuk, gps, sensorler, gorev))"""
         self.sart = sart
         self.robotlar, self.yuk, self.esik, self.dil, self.sure = list(robotlar), list(yuk), esik, dil, sure
         n = int(min(3, max(1, (os.cpu_count() or 2) - 1), max(1, bos_bellek_mb() // 300)))

@@ -3,6 +3,7 @@
 Üstte ayarlar; solda planlar ya da başlangıç ve görev şartları; ortada saha (şartlar / 2B oynatma); sağda seçili planın özeti, kodu ve denemeleri.
 """
 import json
+import math
 import os
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
@@ -24,6 +25,7 @@ from vexsim.proje import Proje
 from vexsim.uretici import calis, skills
 from vexsim.uretici.cizim import cizimden
 from vexsim.uretici.incelt import HEDEF
+from vexsim.uretici.plan import durus_bul
 from vexsim.uretici.yonet import CizimUretim, SkillsUretim, Uretim
 from vexsim.yer import proje_yolu
 
@@ -102,6 +104,9 @@ class PlanKarti(QStyledItemDelegate):
         p.restore()
 
 
+DURUS_AD = dict(arka="Arkası duvarda", on="Önü duvarda", sag="Sağ yanı duvarda", sol="Sol yanı duvarda")
+
+
 class UreticiPenceresi(QWidget):
     def __init__(self, ana, robotlar, adlar, tutucu, proje_klasoru):
         super().__init__(ana)
@@ -160,7 +165,7 @@ class UreticiPenceresi(QWidget):
         g.addWidget(sag, 1)
         v.addLayout(g, 1)
         for x in (self.sart, self.yol.saha):
-            x.uyari.connect(self._yer_uyarisi)
+            x.uyari.connect(lambda t, x=x: self._yer_uyarisi(t) if x is (self.yol.saha if self.ciz else self.sart) else None)
         self.sart.degisti.connect(self._sart_degisti)
         self.yol.degisti.connect(self._yol_degisti)
         self.yol.yukle(self._kayitli_yol())
@@ -272,22 +277,33 @@ class UreticiPenceresi(QWidget):
             ad = QLabel()
             ad.setFont(tema.baslik(15))
             ad.setStyleSheet(f"color:{tema.BASLIK}")
-            g.addWidget(ad, 0, 0, 1, 2)
+            g.addWidget(ad, 0, 0)
             yer = QLabel()
             yer.setWordWrap(True)
-            g.addWidget(yer, 1, 0)
+            g.addWidget(yer, 1, 0, 1, 2)
             b = QPushButton(C("Programa bırak"))
             b.clicked.connect(lambda _, i=i: self._yer_birak(i))
-            g.addWidget(b, 1, 1, Qt.AlignTop)
+            g.addWidget(b, 0, 1, Qt.AlignTop)
+            dur = QComboBox()
+            for yuz, t in DURUS_AD.items():
+                dur.addItem(C(t), yuz)
+            dur.setAccessibleName(C("Başlangıçta duvara bakan yüz"))
+            dur.setToolTip(C("Başlangıçta duvara bakan yüz"))
+            dur.activated.connect(lambda _, i=i: self._durus_sec(i))
+            uy = QLabel()
+            uy.setWordWrap(True)
+            uy.setStyleSheet(f"color:{tema.KIRMIZI_YAZI}; font-size:13px")
+            g.addWidget(uy, 2, 0, 1, 2)
+            g.addWidget(dur, 3, 0, 1, 2)
             oto = QComboBox()
             oto.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             oto.setMinimumContentsLength(10)
             oto.setAccessibleName(C("Bu robotun otonomu"))
             oto.activated.connect(lambda _, i=i: self._ortak_sec(i))
-            g.addWidget(oto, 2, 0, 1, 2)
+            g.addWidget(oto, 4, 0, 1, 2)
             g.setColumnStretch(0, 1)
             k.addWidget(q)
-            self.rb.append(dict(kutu=q, ad=ad, yer=yer, birak=b, oto=oto))
+            self.rb.append(dict(kutu=q, ad=ad, yer=yer, birak=b, oto=oto, dur=dur, uyari=uy))
         self.y_yer = QLabel()
         self.y_yer.setWordWrap(True)
         self.y_yer.setStyleSheet(f"color:{tema.OLCU}; font-size:13px")
@@ -521,14 +537,13 @@ class UreticiPenceresi(QWidget):
                 self.sart.tablo.pop(i, None)
         self.sart.robot = L
         for i in (1,) if self.sk else (0, 1):
-            k = (L[i], ("sağ", "sol")[i], self.sk)
-            T = self._tablolar.get(k)
-            self.sart.tablo_ver(i, T)
-            if not self.sk:
-                self.yol.saha.tablo_ver(i, T)
-            if T is None and k not in self._olcum_isi:
-                self._olcum_isi[k] = self.ana._havuz().submit(calis.bas_tablosu, *k)
-                self.bak.start()
+            for s in (self.sart,) if self.sk else (self.sart, self.yol.saha):
+                k = (L[i], ("sağ", "sol")[i], self.sk, s.yol[i]["durus"])
+                T = self._tablolar.get(k)
+                s.tablo_ver(i, T)
+                if T is None and k not in self._olcum_isi:
+                    self._olcum_isi[k] = self.ana._havuz().submit(calis.bas_tablosu, *k)
+                    self.bak.start()
         self._sabitle()
         self._sart_yaz()
 
@@ -556,13 +571,26 @@ class UreticiPenceresi(QWidget):
                     raise ValueError(C("Bu proje başkasından geldi. Önce Kod sayfasında açıp kodunun çalışmasına izin verin."))
                 r = pr.robotlar[a["sira"]]
                 self.ortak = dict(i=i, robot=r["robot"], kaynak=pr.kaynak(a["sira"]), dil="py" if r["kod"].endswith(".py") else "cpp", bas=pr.baslangic(a["sira"]),
-                                  yuk=bool(r.get("on_yukleme")), gps=r.get("gps"), sensorler=r.get("sensorler"), gorev=r.get("gorev") or "")
+                                  yuk=bool(r.get("on_yukleme")), gps=r.get("gps"), sensorler=r.get("sensorler"), gorev=r.get("gorev") or "", duvarsiz=bool(r.get("duvarsiz")))
                 self.rb[1 - i]["oto"].setCurrentIndex(0)
             except (OSError, ValueError, KeyError, IndexError) as e:
                 QMessageBox.warning(self, C("Otonom açılamadı"), hata(e))
                 c.setCurrentIndex(0)
         self._sabitle()
         self._sart_yaz()
+
+    def _durus_sec(self, i):
+        """Robotun hangi yüzü duvara baksın: durabileceği yerler yeniden ölçülür."""
+        s, k = (self.sart, 1) if self.sk else (self.yol.saha if self.ciz else self.sart, i)
+        s.yol[k]["durus"] = self.rb[i]["dur"].currentData()
+        s.tablo.pop(k, None)
+        if k != s.sabit_i():
+            s.i = k
+        self.y_yer.setText("")
+        self._robotlari_yerlestir()
+        if self.ciz:
+            self.yol.robot_sec(s.i)
+            self._yol_degisti()
 
     def _yer_birak(self, i):
         if self.ciz:
@@ -601,10 +629,22 @@ class UreticiPenceresi(QWidget):
             sec = sb or s.yol[k]["bas"] is not None or self.ciz
             b["yer"].setText(self._yer_yazisi(k, s.bas(k)) if sec else
                              C("Başlayabileceği yerler ölçülüyor...") if s.tablo.get(k) is None else C("Başlangıcı program seçer. Sahada sürükle: sen seçersin."))
-            b["yer"].setVisible(not self.ciz)                       # çizerken sahadaki ölçü çizgileri gösterir
+            dur = s.yol[k]["durus"]
+            b["dur"].setCurrentIndex(b["dur"].findData(dur))
+            b["dur"].setVisible(not sb)
+            b["dur"].setEnabled(not surer)
+            yok = None if sb else s.hic_yok(k)
+            if yok:
+                b["yer"].setText(C("Bu yönle başlayabileceği yer yok: {n}.", n=C(yok)))
+            b["uyari"].setText(s.bosluk_yazisi(k) if sec and not yok else "")
+            b["uyari"].setVisible(bool(b["uyari"].text()))
+            b["yer"].setVisible(not self.ciz or dur != "arka" or s.bosluk(k) is not None)     # çizerken sahadaki ölçü çizgileri gösterir
             b["birak"].setVisible(sec and not sb and not self.ciz)
             b["birak"].setEnabled(not surer)
             b["oto"].setEnabled(not surer)
+            b["uyari"].ensurePolished()
+            b["kutu"].layout().activate()
+            b["kutu"].setMinimumHeight(b["kutu"].layout().totalHeightForWidth(302))      # uzun yazı küçük pencerede kesilmesin
         w = QWidget()
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 6, 0)
@@ -640,6 +680,9 @@ class UreticiPenceresi(QWidget):
             B = [yer(1)] if self.sk else [yer(0), yer(1)]
             if any(b is not None for b in B):
                 s["bas"] = [None if b is None else round(float(b), 2) for b in B]
+            D = [None if i == self.sart.sabit_i() or self.sart.yol[i]["durus"] == "arka" and not self.sart.secili(i) else self.sart.yol[i]["durus"] for i in self.sart.aktif]
+            if any(D):
+                s["durus"] = D
             for d in ("mutlaka", "dokunma"):
                 L = [("goal" if k[0] == "koy" else k[0], k[1]) for k, x in self.sart.sart.items() if x == d]
                 if L:
@@ -844,7 +887,7 @@ class UreticiPenceresi(QWidget):
             try:
                 self._tablolar[k] = f.result()
             except Exception as e:
-                self._tablolar[k] = dict(ayak=(-.2, .2, -.2, .2), yer=[], kapali=[])
+                self._tablolar[k] = dict(ayak=(-.2, .2, -.2, .2), yer=[], kapali=[], bosluk={})
                 self.y_yer.setText(hata(e))
             self._robotlari_yerlestir()
         if self._kos is not None and self._kos[0].done():
@@ -873,8 +916,9 @@ class UreticiPenceresi(QWidget):
             if s.get("ince"):
                 L.append((C("İnce ayar"), "; ".join(hata(x) for x in s["ince"])))
         for i, r in enumerate(self._veri(s)["robotlar"]):
-            b = r["baslangic"]
-            L.append((C("{r} başlangıcı", r=self.adlar[r["robot"]]), self._yer_yazisi(1 if self.sk else i, (b["x"], b["y"]))))
+            b, k = r["baslangic"], 1 if self.sk else i
+            d = C(DURUS_AD[durus_bul(math.radians(b["yon_derece"]), k)]).lower() if not r.get("duvarsiz") else C("duvara değmiyor (SG1'e uymaz)")
+            L.append((C("{r} başlangıcı", r=self.adlar[r["robot"]]), f"{self._yer_yazisi(k, (b['x'], b['y']))}, {d}"))
         return L
 
     def _ozet(self, s):

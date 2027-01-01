@@ -426,6 +426,7 @@ class Arama:
                 return self._har[k]
             self._har[k] = SkillsHarita(self.p, itilen, tasi)
             self._har[k].istenen = (self.sart.get("bas") or [None])[0]
+            self._har[k].durus = (self.sart.get("durus") or [None])[0]
         return self._har[k]
 
     def gecis(self, itilen, tasi, a, b, a_it):
@@ -660,7 +661,7 @@ class Arama:
             isler.append(dict(is_=is_, yan=y, yol=yol, t=t, bitis=t + y["s"]))
             s = once
         isler.reverse()
-        return dict(puan=int(pu), sure=float(sure), bas=bas, isler=isler, son=None if o is None else dict(konum=o[2], yon=o[3], yol=o[4]),
+        return dict(puan=int(pu), sure=float(sure), bas=bas, **(dict(duvarsiz=True) if self.H().duvarsiz_mi((bas[:2], bas[2])) else {}), isler=isler, son=None if o is None else dict(konum=o[2], yon=o[3], yol=o[4]),
                     yuk={k: list(v) for k, v in n.yuk}, ozet=ozet(isler, o is not None))
 
 
@@ -821,7 +822,7 @@ def adimlar(p, pl):
         for n, g in pl["son"]["yol"] or []:
             git(n, g)
         don(pl["son"]["yon"])
-    return A
+    return plan.duvardan_once(A) if plan.durus_bul(yon, 1) == "on" else A
 
 
 # ----------------------------------------------------------------------------- süreçlerde çalışan işler
@@ -842,7 +843,7 @@ def proje_verisi(robot, yuk, pl, dil, ad="Üretilen Skills"):
     x, y, yon = pl["bas"]
     v = dict(ad=ad, surum=1, oyun="override", mod="skills", sure_s=60,
              robotlar=[dict(robot=robot, taraf="sol", baslangic=dict(x=round(x, 4), y=round(y, 4), yon_derece=round(math.degrees(yon), 2)), on_yukleme=bool(yuk),
-                            kod=f"{robot}_main.{uz}", dil=dil, gorev=ozet_yazi(pl))])
+                            kod=f"{robot}_main.{uz}", dil=dil, gorev=ozet_yazi(pl), **(dict(duvarsiz=True) if pl.get("duvarsiz") else {}))])
     if any(pl["yuk"].values()):
         v["yukleyiciler"] = {**pl["yuk"], "bekleme_s": Y.BEKLEME}
     return v
@@ -859,7 +860,9 @@ def ozet_yazi(pl):
 def ara_isi(robot, yuk, profil, sart=None):
     b = ((sart or {}).get("bas") or [None])[0]
     if b is not None:
-        neden = SkillsHarita(uyarla(profil)).bas_dene(b)[1]
+        h = SkillsHarita(uyarla(profil))
+        h.durus = (sart.get("durus") or [None])[0]
+        neden = h.bas_dene(b)[1]
         if neden:
             return [], f"{kod.ROBOT_AD.get(robot, robot)} seçilen yerde başlayamaz: {neden}"
     L = Arama(profil, yuk, sart=sart).ara()
@@ -888,6 +891,7 @@ def _ogret(robot, yuk, profil, pl, dil, tur, ayar):
     """Planı sürerek sabitleri bul, kodu yaz ve kodu 60 saniyelik koşuda dene. -> dict(kaynak={0}, puan, son, hata, neden, olay)"""
     from vexsim.vexcode.interp import Runner
     M = mac_al(robot, yuk, pl["yuk"])
+    M.duvar_serbest = {0} if pl.get("duvarsiz") else set()
     profil = uyarla(profil)
     AD_, bas, duz, en, L = incelt.uygula(adimlar(profil, pl), ayar), [pl["bas"]], None, None, []
     for a in AD_:
@@ -934,6 +938,7 @@ def dene(robot, yuk, pl, kaynak, dil, tohumlar):
     from vexsim.proje import Proje
     from vexsim.vexcode.interp import Runner
     M = mac_al(robot, yuk, pl["yuk"])
+    M.duvar_serbest = {0} if pl.get("duvarsiz") else set()
     P = Proje(".", proje_verisi(robot, yuk, pl, dil))
     M.reset(P.baslangiclar())
     duvar, out = [M.duvar_ekseni(0)], []

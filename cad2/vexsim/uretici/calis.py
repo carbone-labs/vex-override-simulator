@@ -34,15 +34,22 @@ def haritalar(robotlar, profiller, sart=None):
     H = [plan.Harita(profiller[r], t) for r, t in zip(robotlar, ("sağ", "sol"))]
     for h, b in zip(H, (sart or {}).get("bas") or (None, None)):
         h.istenen = b
+    for h, d in zip(H, (sart or {}).get("durus") or (None, None)):
+        h.durus = d
     return H
+
+
+def _serbest(M, pl, ort=None):
+    """Kullanıcının bilerek duvardan boşluklu başlattığı robotlar maçta uyarı alır, ceza almaz."""
+    M.duvar_serbest = {i for i, x in enumerate(pl.get("duvarsiz") or ()) if x} | ({ort["i"]} if ort and ort.get("duvarsiz") else set())
 
 
 _profil = {}
 
 
-def bas_tablosu(ad, taraf, sk=False):
+def bas_tablosu(ad, taraf, sk=False, durus="arka"):
     """Robotun duvar boyunca 1 cm aralıkla başlayabileceği yerler (arayüz için). -> dict(ayak=(arka, ön, sağ, sol), yer=[(t, x, y, neden ya da None)],
-    kapali=[t]): kapali yerler kurala uyar ama robot oradan düz çıkıp dönebileceği bir boşluğa varamaz (yolu program arıyorsa kullanılamaz)"""
+    yon=rad, bosluk={t: duvarla boşluk (m)}: robotun duvara değmeden, toggle'ın önünde durduğu yerler, kapali=[t]): kapali yerler kurala uyar ama robot oradan düz çıkıp dönebileceği bir boşluğa varamaz (yolu program arıyorsa kullanılamaz)"""
     if ad not in _profil:
         from .profil import olc
         _profil[ad] = olc(ad)
@@ -52,14 +59,17 @@ def bas_tablosu(ad, taraf, sk=False):
         h = SkillsHarita(uyarla(p))
     else:
         h = plan.Harita(p, taraf)
-    yer, kapali = [], []
+    h.durus = durus
+    yer, kapali, bosluk = [], [], {}
     for k in range(-155, 156):
         b, neden = h.bas_dene(k / 100)
         yer.append((k / 100, float(b[2][0]) if b else None, float(b[2][1]) if b else None, neden))
+        if b and h.duvarsiz(k / 100):
+            bosluk[k / 100] = float(h._bosluk(k / 100, durus)[2])
         if b and not h.yerden(b).cikislar():
             kapali.append(k / 100)
     x0, x1, y0, y1 = p.tum
-    return dict(ayak=tuple(map(float, (y0, y1, -x1, -x0))), yer=yer, kapali=kapali)
+    return dict(ayak=tuple(map(float, (y0, y1, -x1, -x0))), yer=yer, kapali=kapali, bosluk=bosluk)
 
 
 def ortak_isi(robotlar, esik, profiller, ort):
@@ -68,6 +78,7 @@ def ortak_isi(robotlar, esik, profiller, ort):
     from vexsim.vexcode.interp import Runner
     p = profiller[ort["robot"]]
     M = Match([ort["robot"]], [tuple(ort["bas"])], preload=[ort["yuk"]], visual=False, awp=esik, gps=[ort.get("gps")], sensor=[ort.get("sensorler")])
+    M.duvar_serbest = {0} if ort.get("duvarsiz") else set()
     R = Runner(M, [(0, _dosya(ort["i"], "cpp", ort), ort["kaynak"])])
 
     def yer():
@@ -115,10 +126,10 @@ def proje_verisi(robotlar, yuk, esik, pl, dil, ad="Üretilen AWP", sart=None):
         if ort and i == ort["i"]:
             R.append(dict(robot=r, taraf=("sağ", "sol")[i], baslangic=dict(x=round(float(x), 4), y=round(float(y), 4), yon_derece=round(math.degrees(yon), 2)),
                           on_yukleme=bool(ort["yuk"]), kod=f"{r}{'2' if i and robotlar[0] == r else ''}_main.{'cpp' if ort['dil'] == 'cpp' else 'py'}", dil=ort["dil"],
-                          gorev=ort.get("gorev") or "", **{k: ort[k] for k in ("gps", "sensorler") if ort.get(k)}))
+                          gorev=ort.get("gorev") or "", **{k: ort[k] for k in ("gps", "sensorler", "duvarsiz") if ort.get(k)}))
             continue
         R.append(dict(robot=r, taraf=("sağ", "sol")[i], baslangic=dict(x=round(float(x), 4), y=round(float(y), 4), yon_derece=round(math.degrees(yon), 2)),
-                      on_yukleme=bool(yuk[i]), kod=f"{r}{'2' if i and robotlar[0] == r else ''}_main.{uz}", dil=dil, gorev=plan.ozet(pl)[i]))
+                      on_yukleme=bool(yuk[i]), kod=f"{r}{'2' if i and robotlar[0] == r else ''}_main.{uz}", dil=dil, gorev=plan.ozet(pl)[i], **(dict(duvarsiz=True) if (pl.get("duvarsiz") or (0, 0))[i] else {})))
     return dict(ad=ad, surum=1, oyun="override", sure_s=15, awp=esik, robotlar=R)
 
 
@@ -128,6 +139,7 @@ def ogret(robotlar, yuk, esik, profiller, pl, dil="cpp", tur=5, sart=None):
     from vexsim.vexcode.interp import Runner
     ort = _ort(sart)
     M = _mac_al(robotlar, yuk, esik, ort)
+    _serbest(M, pl, ort)
     H = [plan.Harita(profiller[r], t) for r, t in zip(robotlar, ("sağ", "sol"))]
     ayar = pl.get("ayar") or {}
     B = [i for i in (0, 1) if not ort or i != ort["i"]]
@@ -180,6 +192,7 @@ def dene(robotlar, yuk, esik, pl, kaynak, dil, tohumlar, sart=None):
     from vexsim.vexcode.interp import Runner
     ort = _ort(sart)
     M = _mac_al(robotlar, yuk, esik, ort)
+    _serbest(M, pl, ort)
     P = Proje(".", proje_verisi(robotlar, yuk, esik, pl, dil, sart=sart))
     M.reset(P.baslangiclar())
     duvar = [M.duvar_ekseni(i) for i in (0, 1)]
@@ -238,10 +251,12 @@ def ara_isi(robotlar, yuk, esik, profiller, sart=None):
         if not h.baslangiclar_oz():
             return [], f"{kod.ROBOT_AD.get(h.p.ad, h.p.ad)} için {t} tarafta kurala uygun başlangıç yeri bulunamadı"
     A = plan.ara(H, [i for i in (0, 1) if yuk[i]], AWP_ESIK[esik], sart=sart)
+    for a in A if any(h.durus for h in H) else ():
+        a["duvarsiz"] = [not (ort and i == ort["i"]) and h.duvarsiz_mi(d["bas"]) for i, (h, d) in enumerate(zip(H, a["D"]))]
     if A and not A[0]["awp"] and A[0]["tahmin"][2] <= 0:
         A = []
     engel = " ".join(engeller(H, yuk))
-    if not A and sart and (sart.get("mutlaka") or sart.get("dokunma") or any(b is not None for b in sart.get("bas") or ())):
+    if not A and sart and (sart.get("mutlaka") or sart.get("dokunma") or sart.get("durus") or any(b is not None for b in sart.get("bas") or ())):
         return [], "Seçtiğin başlangıç ve görev şartlarına uyan, 15 saniyeye sığan bir plan yok. Şartlardan birini kaldırıp yeniden dene."
     if not A:
         return [], ("Puan getiren bir plan yok. " + engel) if engel else "15 saniyeye sığan bir plan bulunamadı"
